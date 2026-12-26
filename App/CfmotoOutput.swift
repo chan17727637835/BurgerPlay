@@ -262,7 +262,7 @@ final class CfmotoOutput {
                     do {
                         try conn.start(previous: fastRetry ? lastEndpoint : nil)
                         guard active else { break }
-                        if profile.discoversEasyConn && profile.pxcVariant == .standardHeartbeat {
+                        if profile.discoversEasyConn && (profile.pxcVariant == .standardHeartbeat || profile.pxcVariant == .zontes150X) {
                             lastEndpoint = conn.negotiatedEndpoint
                         }
                         let size = conn.mediaSize

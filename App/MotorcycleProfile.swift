@@ -59,7 +59,7 @@ enum MotorcycleProfile: String, CaseIterable {
         switch self {
         // On-dashboard video confirmed by the maintainer, a contributor, or a public test report.
         case .kove625X, .kove800XHard, .kove450RRManIsland2, .qjSaisai600RS,
-             .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E:
+             .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .zontes150X:
             return false
         default:
             return true
@@ -108,7 +108,8 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .wuyangNWF150 { return 600 }
         if self == .storr500 { return 480 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.width }
-        if self == .zontes150D || self == .zontes150X { return 800 }
+        if self == .zontes150D { return 800 }
+        if self == .zontes150X { return 1600 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 800 }
         if self == .cfmoto800MTX { return 672 }
         if self == .wuyangNWG150 || self == .nwt150Pro2025 || self == .wuyangNWZ150 { return 1024 }
@@ -125,7 +126,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .storr500 { return 624 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.height }
         if self == .zontes150D { return 384 }
-        if self == .zontes150X { return 432 }
+        if self == .zontes150X { return 736 }
         if self == .benelli552X2025 { return 368 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2026].contains(self) { return 480 }
         if self == .cfmoto800MTX { return 1104 }
@@ -163,7 +164,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .shouqu5JPEG { return "JPEG · TCP 10710" }
         if shouquVideoSize != nil { return CWL("H.264 · 跟随仪表尺寸") }
         if self == .kove650 { return "ITY · H.264 · 1280×640 · 25 FPS" }
-        if self == .zontes150X { return CWL("EasyConn / PXC · H.264 · 异形仪表底部预留 10%") }
+        if self == .zontes150X { return CWL("EasyConn / PXC · H.264 · 800×368 满屏 · 支持校时") }
         switch transport {
         case .kove800XEY: return "592×800 · H.264 · 30 FPS"
         case .kove450RRH264: return CWL("640×352 · H.264 · 目标 30 FPS · 原厂仪表")
@@ -183,7 +184,7 @@ enum MotorcycleProfile: String, CaseIterable {
             return CWL("停车后打开仪表的 MotoPlay 手机互联页面，让 iPhone 加入仪表提供的 Wi-Fi，结束官方 App 的投屏，再启动 CarPlay。使用 iPhone 操作，声音走 iPhone 或蓝牙。仅测试仪表热点版本，仪表触控和车把键仍待验证。")
         }
         if self == .zontes150D { return CWL("加入升仕 150D 仪表 Wi-Fi，结束原厂投屏，打开互联页后启动 CarPlay。此实验档仍待实车确认出画。") }
-        if self == .zontes150X { return CWL("加入升仕 150X 仪表 Wi-Fi，退出原厂互联 App 并打开仪表投屏页面后启动 CarPlay。已启用升仕 150X 异形仪表适配，自动在画面底部预留 10% 区域避让状态栏；如需进一步微调，可在「画面 → CarPlay 显示区域」调整边距。") }
+        if self == .zontes150X { return CWL("已通过升仕 150X 实车投屏验证。加入升仕 150X 仪表 Wi-Fi，退出原厂互联 App 并打开仪表投屏页面后启动 CarPlay。源画布按 1600×736（2 倍超采）等比输出至 800×368 仪表窗口，四边满屏无黑边并支持仪表校时；如需留边可在「画面 → CarPlay 显示区域」手动调整边距。") }
         if self == .benelli552X2024 {
             return CWL("552X 24 款通用 PXC 配置，初始画布为 800×480，实际输出尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。")
         }
@@ -256,9 +257,8 @@ enum MotorcycleProfile: String, CaseIterable {
                          packageOverride: "net.easyconn.carman.easyride")
         }
         if self == .zontes150X {
-            return .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title,
-                         discoversEasyConn: true, pxcVariant: .standardHeartbeat,
-                         bottomReservePercent: 10)
+            return .init(width: 800, height: 368, fps: 30, bitrate: 3_500_000, label: title,
+                         discoversEasyConn: true, pxcVariant: .zontes150X)
         }
         if self == .benelli552X2024 {
             let reference = Self.benelliTRK.pxcProfile

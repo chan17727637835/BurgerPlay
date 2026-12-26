@@ -7,8 +7,6 @@ on:
         description: "Bundle ID（留空默认 com.burgerplay.app，避免与原版 CarWithin 覆盖冲突）"
         required: false
         default: "com.burgerplay.app"
-  push:
-    branches: [main, master]
 
 permissions:
   contents: read

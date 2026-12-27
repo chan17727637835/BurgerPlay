@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "Bike150X.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

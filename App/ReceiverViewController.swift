@@ -230,7 +230,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var motorcycleScanGeneration = 0
     private var motorcycleBluetoothKey: String { "motorcycleBLE-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
     private var motorcycleAddressKey: String { outputMode == .nwt150Compatible ? "motorcycleIP-nwt150Compatible" : "motorcycleIP-" + (outputMode.motorcycleProfile?.rawValue ?? "") }
-    private func updateMotorcycleStatus(_ message: String) { motorcycleStatus.text = message; motorcycleCardStatus.text = message }
+    private func updateMotorcycleStatus(_ message: String) {
+        motorcycleStatus.text = message
+        motorcycleCardStatus.text = message
+        garageConnectionCard.updateStatus(message)
+    }
 
     private let cfmotoCard = UIStackView()
     private let cfmotoCardStatus = UILabel()
@@ -369,9 +373,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let bluetoothSetupSwitch = UISwitch()
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }
     private let startButton = UIButton(type: .system)
+    private let garageStageView = GarageShowroomStageView()
+    private let garageConnectionCard = GarageConnectionInfoCard()
+    private let titleStack = UIStackView()
+    private let statusRowView = UIStackView()
+    private let statusDotView = UIImageView()
+    private let statusBadgeLabel = UILabel()
     private let quickBikeRow = UIStackView()
-    private let quickZontesButton = UIButton(type: .system)
-    private let quickZeehoAE8Button = UIButton(type: .system)
+    private let quickZontesButton = GarageBikeTileButton(imageName: "Bike150X", title: "升仕 150X", subtitle: "ZT860188")
+    private let quickZeehoAE8Button = GarageBikeTileButton(imageName: "BikeAE8", title: "极核 AE8 S+ MY24", subtitle: "ZEEHO-4DEE6D")
     private let heading = UILabel()
     private let explanation = UILabel()
     private let statusLabel = UILabel()
@@ -878,10 +888,31 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
         title = "BurgerPlay"
         navigationItem.largeTitleDisplayMode = .never
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = ObsidianTheme.pageBackground
+        let navLogo = UIImageView(image: UIImage(named: "BurgerLogo"))
+        navLogo.contentMode = .scaleAspectFill
+        navLogo.clipsToBounds = true
+        navLogo.layer.cornerRadius = 7
+        navLogo.layer.cornerCurve = .continuous
+        navLogo.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            navLogo.widthAnchor.constraint(equalToConstant: 26),
+            navLogo.heightAnchor.constraint(equalToConstant: 26)
+        ])
+        let navTitleLabel = UILabel()
+        navTitleLabel.text = "BurgerPlay"
+        navTitleLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        navTitleLabel.textColor = ObsidianTheme.textPrimary
+        let navTitleStack = UIStackView(arrangedSubviews: [navLogo, navTitleLabel])
+        navTitleStack.axis = .horizontal
+        navTitleStack.alignment = .center
+        navTitleStack.spacing = 8
+        navigationItem.titleView = navTitleStack
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "gearshape.fill"), style: .plain, target: self, action: #selector(toggleSettings))
+        navigationItem.rightBarButtonItem?.tintColor = ObsidianTheme.accentBlue
         navigationItem.rightBarButtonItem?.accessibilityLabel = CWL("设置")
         locationManager.delegate = self
         heading.font = .systemFont(ofSize: 32, weight: .bold)
@@ -889,8 +920,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
         explanation.font = .preferredFont(forTextStyle: .body); explanation.textColor = .secondaryLabel; explanation.numberOfLines = 0
         [heading, explanation, statusLabel, connectionHelp, networkSummary].forEach { $0.adjustsFontForContentSizeCategory = true; $0.lineBreakMode = .byWordWrapping }
-        statusLabel.font = .preferredFont(forTextStyle: .headline); statusLabel.numberOfLines = 0
-        statusLabel.textColor = .systemBlue
+        statusLabel.font = .systemFont(ofSize: 13, weight: .semibold); statusLabel.numberOfLines = 0
+        statusLabel.textColor = ObsidianTheme.accentBlueSoft
         let savedName = UserDefaults.standard.string(forKey: "receiverName")
         // Earlier default names follow the rename; a name the user typed is kept.
         let legacyDefaults: Set<String> = ["TDS Car Kit", "CarPlays", "CarWithin"]
@@ -915,35 +946,47 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         connectionHelp.textColor = .secondaryLabel; connectionHelp.numberOfLines = 0
         receiverPicker.configuration = .bordered(); receiverPicker.showsMenuAsPrimaryAction = true
         let heroIcon = UIImageView(image: UIImage(systemName: "car.side.fill"))
-        heroIcon.tintColor = .systemBlue
+        heroIcon.tintColor = ObsidianTheme.accentBlue
         heroIcon.contentMode = .scaleAspectFit
         heroIcon.widthAnchor.constraint(equalToConstant: 48).isActive = true
         heroIcon.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        let titleStack = UIStackView(arrangedSubviews: [heroIcon, heading])
+        titleStack.addArrangedSubview(heroIcon)
+        titleStack.addArrangedSubview(heading)
         titleStack.axis = .horizontal; titleStack.alignment = .center; titleStack.spacing = 14
-        let statusIcon = UIImageView(image: UIImage(systemName: "circle.fill"))
-        statusIcon.tintColor = .systemBlue
-        statusIcon.contentMode = .scaleAspectFit
-        statusIcon.widthAnchor.constraint(equalToConstant: 9).isActive = true
-        statusIcon.heightAnchor.constraint(equalToConstant: 9).isActive = true
-        let statusRow = UIStackView(arrangedSubviews: [statusIcon, statusLabel])
-        statusRow.axis = .horizontal; statusRow.alignment = .center; statusRow.spacing = 8
-        statusRow.isLayoutMarginsRelativeArrangement = true
-        statusRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-        statusRow.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.1)
-        statusRow.layer.cornerRadius = 12; statusRow.layer.cornerCurve = .continuous
+        statusDotView.image = UIImage(systemName: "circle.fill")
+        statusDotView.tintColor = ObsidianTheme.accentBlue
+        statusDotView.contentMode = .scaleAspectFit
+        statusDotView.widthAnchor.constraint(equalToConstant: 8).isActive = true
+        statusDotView.heightAnchor.constraint(equalToConstant: 8).isActive = true
+        statusBadgeLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+        statusBadgeLabel.textColor = ObsidianTheme.accentBlueSoft
+        statusBadgeLabel.textAlignment = .right
+        statusBadgeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        statusBadgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        statusRowView.addArrangedSubview(statusDotView)
+        statusRowView.addArrangedSubview(statusLabel)
+        statusRowView.addArrangedSubview(statusBadgeLabel)
+        statusRowView.axis = .horizontal; statusRowView.alignment = .center; statusRowView.spacing = 8
+        statusRowView.isLayoutMarginsRelativeArrangement = true
+        statusRowView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+        statusRowView.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.15)
+        statusRowView.layer.cornerRadius = 12; statusRowView.layer.cornerCurve = .continuous
         startupHint.font = .preferredFont(forTextStyle: .footnote)
-        startupHint.textColor = .secondaryLabel
+        startupHint.textColor = ObsidianTheme.textSecondary
         startupHint.numberOfLines = 0
         startupHint.adjustsFontForContentSizeCategory = true
         startupHint.isHidden = true
-        let heroStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRow, startupHint, connectionHelp, receiverPicker, networkSummary])
-        heroStack.axis = .vertical; heroStack.spacing = 14
-        heroStack.isLayoutMarginsRelativeArrangement = true
-        heroStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 22, leading: 20, bottom: 22, trailing: 20)
-        heroStack.backgroundColor = .secondarySystemGroupedBackground
-        heroStack.layer.cornerRadius = 24; heroStack.layer.cornerCurve = .continuous
-        let stack = UIStackView(arrangedSubviews: [heroStack])
+        let heroBodyStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRowView, startupHint, connectionHelp, receiverPicker, networkSummary])
+        heroBodyStack.axis = .vertical; heroBodyStack.spacing = 12
+        heroBodyStack.isLayoutMarginsRelativeArrangement = true
+        heroBodyStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16)
+        let heroCard = UIStackView(arrangedSubviews: [garageStageView, heroBodyStack])
+        heroCard.axis = .vertical; heroCard.spacing = 0
+        heroCard.backgroundColor = ObsidianTheme.cardBackground
+        heroCard.layer.cornerRadius = 24; heroCard.layer.cornerCurve = .continuous
+        heroCard.layer.borderWidth = 1; heroCard.layer.borderColor = ObsidianTheme.cardBorder.cgColor
+        heroCard.clipsToBounds = true
+        let stack = UIStackView(arrangedSubviews: [heroCard])
         configureSettingsControls()
         if #available(iOS 17.0, *) {
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.applyAppearance() }
@@ -958,16 +1001,31 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         quickBikeRow.axis = .horizontal
         quickBikeRow.distribution = .fillEqually
         quickBikeRow.spacing = 10
-        heroStack.addArrangedSubview(quickBikeRow)
+        heroBodyStack.addArrangedSubview(quickBikeRow)
         refreshQuickBikeButtons()
 
-        startButton.configuration = .filled(); startButton.setTitle(CWL("启动本机 CarPlay"), for: .normal)
+        var startConfig = UIButton.Configuration.filled()
+        startConfig.title = CWL("启动本机 CarPlay")
+        startConfig.image = UIImage(systemName: "play.fill")
+        startConfig.imagePadding = 8
+        startConfig.cornerStyle = .fixed
+        startConfig.background.cornerRadius = 16
+        startConfig.baseBackgroundColor = ObsidianTheme.accentBlue
+        startConfig.baseForegroundColor = .white
+        startConfig.contentInsets = NSDirectionalEdgeInsets(top: 15, leading: 24, bottom: 15, trailing: 24)
+        startConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = .systemFont(ofSize: 16, weight: .semibold)
+            return outgoing
+        }
+        startButton.configuration = startConfig
+        startButton.layer.shadowColor = ObsidianTheme.accentBlue.cgColor
+        startButton.layer.shadowOpacity = 0.36
+        startButton.layer.shadowRadius = 12
+        startButton.layer.shadowOffset = CGSize(width: 0, height: 6)
         startButton.addTarget(self, action: #selector(toggleReceiver), for: .touchUpInside)
-        startButton.configuration?.cornerStyle = .large
-        startButton.configuration?.image = UIImage(systemName: "play.fill")
-        startButton.configuration?.imagePadding = 8
-        startButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 24, bottom: 18, trailing: 24)
-        heroStack.addArrangedSubview(startButton)
+        heroBodyStack.addArrangedSubview(startButton)
+        refreshStartButtonAppearance()
 
         let browserIcon = UIImageView(image: UIImage(systemName: "globe"))
         browserIcon.tintColor = .systemGreen; browserIcon.contentMode = .scaleAspectFit
@@ -1070,6 +1128,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         vogeTestPatternButton.addTarget(self, action: #selector(toggleVogeTestPattern), for: .touchUpInside)
         motorcycleCard.addArrangedSubview(vogeTestPatternButton)
         stack.addArrangedSubview(motorcycleCard)
+
+        garageConnectionCard.settingsButton.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
+        stack.addArrangedSubview(garageConnectionCard)
 
         configureConnectionCard(eylinkCard, title: "ZXMOTO 仪表连接", symbol: "scooter", color: .systemBlue,
             instructions: "让 iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表上打开投屏导航，再启动 CarPlay。820R 走 EYLink：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113。", status: eylinkCardStatus)
@@ -1193,15 +1254,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         scroll.keyboardDismissMode = .interactive
         scroll.panGestureRecognizer.require(toFail: videoSurface.touchOwnershipGestureRecognizer)
         view.addSubview(scroll); scroll.addSubview(stack)
-        let preferredWidth = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -48)
+        let preferredWidth = stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32)
         preferredWidth.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-            preferredWidth, stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -48),
+            preferredWidth, stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720)
         ])
         receiver.onLog = { [weak self] in self?.log($0) }; bluetooth.onLog = { [weak self] in self?.log($0) }
@@ -1744,7 +1805,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         let choice = ReceiverConfiguration.Appearance(rawValue: appearanceControl.selectedSegmentIndex) ?? .system
         let night: Bool
         switch choice {
-        case .system: night = traitCollection.userInterfaceStyle == .dark
+        case .system: night = UIScreen.main.traitCollection.userInterfaceStyle == .dark
         case .light: night = false
         case .dark: night = true
         }
@@ -1833,9 +1894,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         card.spacing = 10
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18)
-        card.backgroundColor = .secondarySystemGroupedBackground
+        card.backgroundColor = ObsidianTheme.cardBackground
         card.layer.cornerRadius = 20
         card.layer.cornerCurve = .continuous
+        card.layer.borderWidth = 1
+        card.layer.borderColor = ObsidianTheme.cardBorder.cgColor
     }
 
     @discardableResult
@@ -1889,8 +1952,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         secureVideoOutputPortField.placeholder = String(defaultSecurePort)
         portStatus.text = browserPortError ?? (running ? CWL("停止 CarPlay 后可修改端口。") : CWL("启动 CarPlay 后即可打开上方地址。"))
         let showsLocalOutput = modeControl.selectedSegmentIndex != 2
+        let isLocalMode = modeControl.selectedSegmentIndex == 1
+        let isPrimaryBike = isLocalMode && importedVehicle == nil && (outputMode == .zontes150X || outputMode == .zeehoAE8)
         quickBikeRow.isHidden = !showsLocalOutput
         refreshQuickBikeButtons()
+        refreshGarageShowroomUI(animated: true)
+        refreshStartButtonAppearance()
         zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil
         if !running {
             let address = usesAutomaticZeehoAddress ? "自动查找仪表 IP" : "仪表 IP：\(activeZeehoAddressField.text ?? "192.168.0.1")"
@@ -1904,7 +1971,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         } else {
             motorcycleCardInstructions?.text = CWL("加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。")
         }
-        motorcycleCard.isHidden = !showsLocalOutput || outputMode.motorcycleProfile == nil
+        motorcycleCard.isHidden = !showsLocalOutput || outputMode.motorcycleProfile == nil || isPrimaryBike
+        garageConnectionCard.isHidden = !isPrimaryBike
         vogeTestPatternButton.isHidden = outputMode != .voge250RR || modeControl.selectedSegmentIndex != 1
         cfmotoCard.isHidden = !showsLocalOutput || !outputMode.cfmoto
         if !running {
@@ -2281,7 +2349,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     private func refreshNetworkSummary() {
         let name = ssidField.text ?? ""
-        connectionHelp.isHidden = false
+        connectionHelp.isHidden = modeControl.selectedSegmentIndex == 1
         if needsNetworkDetails, !name.isEmpty {
             networkSummary.text = CWL("CarPlay Wi-Fi 预设：{1}", [String(describing: name)])
         } else if needsNetworkDetails {
@@ -2289,6 +2357,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         } else {
             networkSummary.text = CWL("让两台设备连接同一个 Wi-Fi。")
         }
+        refreshGarageShowroomUI(animated: false)
     }
     @objc private func detectNetwork() { refreshCurrentNetwork(requestPermission: true) }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -2421,9 +2490,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             }
             startButton.isEnabled = true
             statusLabel.text = CWL("可以开始连接")
+            refreshStartButtonAppearance()
         } catch {
             identity = nil
             statusLabel.text = CWL("尚未导入有效的 MFi 身份"); startButton.isEnabled = false
+            refreshStartButtonAppearance()
             log(CWL("请通过 Documents/IdentityImport 导入 certificate.p7b、leaf.cer 和 private.x963。错误：{1}", [String(describing: error.localizedDescription)]))
             if importing { saveIdentityImportResult("failure: \(error.localizedDescription)") }
         }
@@ -3197,6 +3268,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
         refreshQuickBikeButtons()
+        refreshStartButtonAppearance()
         vogeTestPatternButton.isEnabled = value
         zeehoAddressField.isEnabled = value
         zeehoSEPlusAddressField.isEnabled = value
@@ -3977,44 +4049,99 @@ extension ReceiverViewController {
         } else {
             applyPreferredWiFiPresetForCurrentOutput()
             refreshQuickBikeButtons()
+            refreshGarageShowroomUI(animated: false)
+        }
+    }
+    private func currentGarageShowroomModel() -> GarageShowroomModel {
+        let shortVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.4"
+        let versionText = "v\(shortVersion)"
+        let configuredSSID = (ssidField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if importedVehicle == nil && outputMode == .zontes150X {
+            let fullWiFi = configuredSSID.isEmpty ? "ZT860188" : configuredSSID
+            return GarageShowroomModel(
+                tag: "ZONTES 150X",
+                name: "升仕 150X",
+                imageName: "Bike150X",
+                fallbackSymbol: "scooter",
+                stageSpec: "800×368 满屏 · 30 FPS",
+                shortWiFi: "ZT860188",
+                fullWiFi: fullWiFi,
+                canvasSpec: "1600×736 → 800×368（0 黑边）",
+                protocolSpec: "EasyConn / PXC · 自动校时",
+                tip: "连接升仕 150X 仪表 Wi-Fi（\(fullWiFi)）并打开仪表投屏页面后，点击上方「启动本机 CarPlay」。",
+                versionText: versionText
+            )
+        }
+        if importedVehicle == nil && outputMode == .zeehoAE8 {
+            let fullWiFi = configuredSSID.isEmpty ? "DIRECT-go-ZEEHO-4DEE6D" : configuredSSID
+            return GarageShowroomModel(
+                tag: "ZEEHO AE8 S+ MY24",
+                name: "极核 AE8 S+ MY24",
+                imageName: "BikeAE8",
+                fallbackSymbol: "scooter",
+                stageSpec: "800×400 满屏 · 30 FPS",
+                shortWiFi: "ZEEHO-4DEE6D",
+                fullWiFi: fullWiFi,
+                canvasSpec: "1600×800 → 800×400（0 黑边）",
+                protocolSpec: "EasyConn / PXC · 自动校时",
+                tip: "连接极核 AE8 S+ MY24 仪表 Wi-Fi（\(fullWiFi)），退出极核官方投屏后启动即可。",
+                versionText: versionText
+            )
+        }
+        let fallbackWiFi = configuredSSID.isEmpty ? "未选 Wi-Fi" : configuredSSID
+        return GarageShowroomModel(
+            tag: "BURGERPLAY",
+            name: importedVehicle?.displayName ?? outputMode.title,
+            imageName: nil,
+            fallbackSymbol: outputMode == .browser ? "globe" : "scooter",
+            stageSpec: "本机 CarPlay 投屏",
+            shortWiFi: fallbackWiFi,
+            fullWiFi: fallbackWiFi,
+            canvasSpec: "按当前设置输出",
+            protocolSpec: outputMode.title,
+            tip: "可在右上角设置调整输出参数，或点击下方一键切回升仕 150X / 极核 AE8 S+ MY24。",
+            versionText: versionText
+        )
+    }
+    private func refreshGarageShowroomUI(animated: Bool) {
+        let isLocalMode = modeControl.selectedSegmentIndex == 1
+        garageStageView.isHidden = !isLocalMode
+        [titleStack, explanation, connectionHelp, networkSummary].forEach { $0.isHidden = isLocalMode }
+        let model = currentGarageShowroomModel()
+        garageStageView.apply(model, animated: animated)
+        garageConnectionCard.apply(model)
+    }
+    private func refreshStartButtonAppearance() {
+        let activeStop = running || waitingForNetwork
+        let primaryColor = activeStop ? ObsidianTheme.stopRed : ObsidianTheme.accentBlue
+        if var config = startButton.configuration {
+            config.baseBackgroundColor = primaryColor
+            config.baseForegroundColor = .white
+            startButton.configuration = config
+        }
+        startButton.layer.shadowColor = primaryColor.cgColor
+
+        let statusTint = running ? ObsidianTheme.runningGreen : ObsidianTheme.accentBlue
+        let statusTextTint = running ? ObsidianTheme.runningGreen : ObsidianTheme.accentBlueSoft
+        statusDotView.tintColor = statusTint
+        statusLabel.textColor = statusTextTint
+        statusRowView.backgroundColor = statusTint.withAlphaComponent(0.15)
+        statusBadgeLabel.textColor = statusTextTint
+        if running {
+            statusBadgeLabel.text = "30 FPS"
+        } else if waitingForNetwork {
+            statusBadgeLabel.text = "连接中…"
+        } else if identity == nil {
+            statusBadgeLabel.text = "待导入身份"
+        } else {
+            statusBadgeLabel.text = "Wi-Fi 就绪"
         }
     }
     private func refreshQuickBikeButtons() {
         let enabled = !running && !waitingForNetwork
         let current: HeadUnitOutput? = importedVehicle == nil ? outputMode : nil
-        func style(_ button: UIButton, title: String, subtitle: String, selected: Bool) {
-            var configuration = selected ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
-            configuration.cornerStyle = .large
-            configuration.title = title
-            configuration.subtitle = subtitle
-            configuration.titleAlignment = .center
-            configuration.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "scooter",
-                                          withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
-            configuration.imagePlacement = .leading
-            configuration.imagePadding = 6
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10)
-            if selected {
-                configuration.baseBackgroundColor = .systemOrange
-                configuration.baseForegroundColor = .white
-            } else {
-                configuration.baseForegroundColor = .label
-            }
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                var outgoing = incoming
-                outgoing.font = .systemFont(ofSize: 15, weight: .semibold)
-                return outgoing
-            }
-            configuration.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                var outgoing = incoming
-                outgoing.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-                outgoing.foregroundColor = selected ? UIColor.white.withAlphaComponent(0.88) : .secondaryLabel
-                return outgoing
-            }
-            button.configuration = configuration
-            button.isEnabled = enabled
-        }
-        style(quickZontesButton, title: "升仕 150X", subtitle: "ZT860188", selected: current == .zontes150X)
-        style(quickZeehoAE8Button, title: "极核 AE8", subtitle: "ZEEHO-4DEE6D", selected: current == .zeehoAE8)
+        quickZontesButton.update(title: "升仕 150X", subtitle: "ZT860188", selected: current == .zontes150X, enabled: enabled)
+        quickZeehoAE8Button.update(title: "极核 AE8 S+ MY24", subtitle: "ZEEHO-4DEE6D", selected: current == .zeehoAE8, enabled: enabled)
     }
     @objc private func audioSettingChanged() {
         UserDefaults.standard.set(selectedSoundOutput.rawValue, forKey: "soundOutput")

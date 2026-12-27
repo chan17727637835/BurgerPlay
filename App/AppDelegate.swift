@@ -83,12 +83,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let controller = ReceiverViewController()
         receiverController = controller
         let navigation = UINavigationController(rootViewController: controller)
+        navigation.overrideUserInterfaceStyle = .dark
         let appearance = UINavigationBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.titleTextAttributes = [.foregroundColor: UIColor.label]
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = ObsidianTheme.pageBackground
+        appearance.shadowColor = ObsidianTheme.cardBorder
+        appearance.titleTextAttributes = [.foregroundColor: ObsidianTheme.textPrimary]
         navigation.navigationBar.standardAppearance = appearance
         navigation.navigationBar.scrollEdgeAppearance = appearance
-        navigation.navigationBar.tintColor = .systemBlue
+        navigation.navigationBar.compactAppearance = appearance
+        navigation.navigationBar.tintColor = ObsidianTheme.accentBlue
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         self.window = window

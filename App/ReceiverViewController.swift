@@ -369,6 +369,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let bluetoothSetupSwitch = UISwitch()
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }
     private let startButton = UIButton(type: .system)
+    private let quickBikeRow = UIStackView()
+    private let quickZontesButton = UIButton(type: .system)
+    private let quickZeehoAE8Button = UIButton(type: .system)
     private let heading = UILabel()
     private let explanation = UILabel()
     private let statusLabel = UILabel()
@@ -947,6 +950,16 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         applyAppearance()
         refreshVideoOutputSummary()
+
+        quickZontesButton.addAction(UIAction { [weak self] _ in self?.selectQuickBike(.zontes150X) }, for: .touchUpInside)
+        quickZeehoAE8Button.addAction(UIAction { [weak self] _ in self?.selectQuickBike(.zeehoAE8) }, for: .touchUpInside)
+        quickBikeRow.addArrangedSubview(quickZontesButton)
+        quickBikeRow.addArrangedSubview(quickZeehoAE8Button)
+        quickBikeRow.axis = .horizontal
+        quickBikeRow.distribution = .fillEqually
+        quickBikeRow.spacing = 10
+        heroStack.addArrangedSubview(quickBikeRow)
+        refreshQuickBikeButtons()
 
         startButton.configuration = .filled(); startButton.setTitle(CWL("启动本机 CarPlay"), for: .normal)
         startButton.addTarget(self, action: #selector(toggleReceiver), for: .touchUpInside)
@@ -1876,6 +1889,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         secureVideoOutputPortField.placeholder = String(defaultSecurePort)
         portStatus.text = browserPortError ?? (running ? CWL("停止 CarPlay 后可修改端口。") : CWL("启动 CarPlay 后即可打开上方地址。"))
         let showsLocalOutput = modeControl.selectedSegmentIndex != 2
+        quickBikeRow.isHidden = !showsLocalOutput
+        refreshQuickBikeButtons()
         zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil
         if !running {
             let address = usesAutomaticZeehoAddress ? "自动查找仪表 IP" : "仪表 IP：\(activeZeehoAddressField.text ?? "192.168.0.1")"
@@ -3181,6 +3196,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         bluetoothSetupSwitch.isEnabled = value
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
+        refreshQuickBikeButtons()
         vogeTestPatternButton.isEnabled = value
         zeehoAddressField.isEnabled = value
         zeehoSEPlusAddressField.isEnabled = value
@@ -3951,6 +3967,54 @@ extension ReceiverViewController {
         refreshVideoOutputSummary()
         updateVideoAspect()
         reloadVisibleSettings()
+    }
+    private func selectQuickBike(_ target: HeadUnitOutput) {
+        guard !running, !waitingForNetwork else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if outputMode != target || importedVehicle != nil {
+            headUnitOutput.selectedSegmentIndex = target.menuIndex
+            headUnitOutputChanged()
+        } else {
+            applyPreferredWiFiPresetForCurrentOutput()
+            refreshQuickBikeButtons()
+        }
+    }
+    private func refreshQuickBikeButtons() {
+        let enabled = !running && !waitingForNetwork
+        let current: HeadUnitOutput? = importedVehicle == nil ? outputMode : nil
+        func style(_ button: UIButton, title: String, subtitle: String, selected: Bool) {
+            var configuration = selected ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+            configuration.cornerStyle = .large
+            configuration.title = title
+            configuration.subtitle = subtitle
+            configuration.titleAlignment = .center
+            configuration.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "scooter",
+                                          withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+            configuration.imagePlacement = .leading
+            configuration.imagePadding = 6
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10)
+            if selected {
+                configuration.baseBackgroundColor = .systemOrange
+                configuration.baseForegroundColor = .white
+            } else {
+                configuration.baseForegroundColor = .label
+            }
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var outgoing = incoming
+                outgoing.font = .systemFont(ofSize: 15, weight: .semibold)
+                return outgoing
+            }
+            configuration.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var outgoing = incoming
+                outgoing.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+                outgoing.foregroundColor = selected ? UIColor.white.withAlphaComponent(0.88) : .secondaryLabel
+                return outgoing
+            }
+            button.configuration = configuration
+            button.isEnabled = enabled
+        }
+        style(quickZontesButton, title: "升仕 150X", subtitle: "ZT860188", selected: current == .zontes150X)
+        style(quickZeehoAE8Button, title: "极核 AE8", subtitle: "ZEEHO-4DEE6D", selected: current == .zeehoAE8)
     }
     @objc private func audioSettingChanged() {
         UserDefaults.standard.set(selectedSoundOutput.rawValue, forKey: "soundOutput")

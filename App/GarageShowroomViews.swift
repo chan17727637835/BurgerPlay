@@ -187,6 +187,8 @@ final class GarageShowroomStageView: UIView {
         qualityLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
         qualityLabel.textColor = ObsidianTheme.accentBlueSoft
         qualityLabel.textAlignment = .center
+        qualityLabel.setContentHuggingPriority(.required, for: .horizontal)
+        qualityLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         qualityPill.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.16)
         qualityPill.layer.cornerRadius = 11
         qualityPill.layer.cornerCurve = .continuous
@@ -204,6 +206,8 @@ final class GarageShowroomStageView: UIView {
         versionLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
         versionLabel.textColor = ObsidianTheme.textSecondary
         versionLabel.textAlignment = .center
+        versionLabel.setContentHuggingPriority(.required, for: .horizontal)
+        versionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let versionPill = UIView()
         versionPill.backgroundColor = UIColor.white.withAlphaComponent(0.08)
         versionPill.layer.cornerRadius = 11
@@ -245,6 +249,10 @@ final class GarageShowroomStageView: UIView {
         bikeImageView.contentMode = .scaleAspectFit
         bikeImageView.tintColor = ObsidianTheme.accentBlueSoft
         bikeImageView.translatesAutoresizingMaskIntoConstraints = false
+        bikeImageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        bikeImageView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        bikeImageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        bikeImageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         bikeImageView.layer.shadowColor = UIColor.black.cgColor
         bikeImageView.layer.shadowOpacity = 0.52
         bikeImageView.layer.shadowRadius = 14
@@ -261,8 +269,8 @@ final class GarageShowroomStageView: UIView {
             stageHeightConstraint,
             bikeImageView.topAnchor.constraint(equalTo: stageContainer.topAnchor, constant: 4),
             bikeImageView.bottomAnchor.constraint(equalTo: stageContainer.bottomAnchor, constant: -4),
-            bikeImageView.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor, constant: 16),
-            bikeImageView.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor, constant: -16),
+            bikeImageView.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor, constant: 20),
+            bikeImageView.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor, constant: -20),
             prevButton.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor),
             prevButton.centerYAnchor.constraint(equalTo: stageContainer.centerYAnchor),
             prevButton.widthAnchor.constraint(equalToConstant: 28),
@@ -288,11 +296,13 @@ final class GarageShowroomStageView: UIView {
         dotsStack.alignment = .center
         dotsStack.spacing = 5
         dotsStack.setContentHuggingPriority(.required, for: .horizontal)
+        dotsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         wifiLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
         wifiLabel.textColor = ObsidianTheme.textPrimary
         wifiLabel.textAlignment = .right
         wifiLabel.setContentHuggingPriority(.required, for: .horizontal)
+        wifiLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let footerRow = UIStackView(arrangedSubviews: [specLabel, dotsStack, wifiLabel])
         footerRow.axis = .horizontal
@@ -326,6 +336,7 @@ final class GarageShowroomStageView: UIView {
     }
 
     private func configureArrow(_ button: UIButton, symbol: String, direction: Int) {
+        button.translatesAutoresizingMaskIntoConstraints = false
         var config = UIButton.Configuration.plain()
         config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
         config.baseForegroundColor = ObsidianTheme.textSecondary
@@ -495,6 +506,9 @@ final class GarageBikeTileButton: UIControl {
         imageView.contentMode = .scaleAspectFit
         imageView.tintColor = ObsidianTheme.accentBlueSoft
         imageView.isUserInteractionEnabled = false
+        imageView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        imageView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         imageView.layer.shadowColor = UIColor.black.cgColor
         imageView.layer.shadowOpacity = 0.45
         imageView.layer.shadowRadius = 6
@@ -596,10 +610,16 @@ final class GarageSwitcherStripView: UIView {
         hintRightLabel.text = "左右滑动查看更多 →"
         hintRightLabel.textAlignment = .right
 
+        hintLeftLabel.setContentHuggingPriority(.required, for: .horizontal)
+        hintRightLabel.setContentHuggingPriority(.required, for: .horizontal)
+        let hintSpacer = UIView()
+        hintSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        hintSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         hintRow.axis = .horizontal
         hintRow.alignment = .center
         hintRow.addArrangedSubview(hintLeftLabel)
-        hintRow.addArrangedSubview(UIView())
+        hintRow.addArrangedSubview(hintSpacer)
         hintRow.addArrangedSubview(hintRightLabel)
 
         gridStack.axis = .horizontal
@@ -613,6 +633,7 @@ final class GarageSwitcherStripView: UIView {
         railStack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(railStack)
         NSLayoutConstraint.activate([
+            scrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 98),
             railStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
             railStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
             railStack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
@@ -726,6 +747,8 @@ final class GarageConnectionInfoCard: UIView {
         badgeLabel.text = "已同步预设"
         badgeLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
         badgeLabel.textColor = ObsidianTheme.accentBlueSoft
+        badgeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let badgePill = UIView()
         badgePill.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.16)
         badgePill.layer.cornerRadius = 9
@@ -740,6 +763,7 @@ final class GarageConnectionInfoCard: UIView {
             badgeLabel.trailingAnchor.constraint(equalTo: badgePill.trailingAnchor, constant: -8)
         ])
         badgePill.setContentHuggingPriority(.required, for: .horizontal)
+        badgePill.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let leftGroup = UIStackView(arrangedSubviews: [titleLabel, badgePill])
         leftGroup.axis = .horizontal
@@ -763,7 +787,11 @@ final class GarageConnectionInfoCard: UIView {
         rightGroup.isUserInteractionEnabled = false
         rightGroup.setContentHuggingPriority(.required, for: .horizontal)
 
-        let headerRow = UIStackView(arrangedSubviews: [leftGroup, UIView(), rightGroup])
+        let headerSpacer = UIView()
+        headerSpacer.isUserInteractionEnabled = false
+        headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        headerSpacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let headerRow = UIStackView(arrangedSubviews: [leftGroup, headerSpacer, rightGroup])
         headerRow.axis = .horizontal
         headerRow.alignment = .center
         headerRow.spacing = 8

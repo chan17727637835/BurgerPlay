@@ -756,9 +756,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var ae6Pressure = AE6CachePressure()
     private weak var updateSheet: UIViewController?
     private var updateSheetAutomatic = false
-    private static let projectURL = URL(string: "https://github.com/xmz28/CarWithin")!
+    private static let projectURL = URL(string: "https://github.com/chan17727637835/BurgerPlay")!
     private static let releasesURL = projectURL.appendingPathComponent("releases")
-    private static let authorURL = URL(string: "https://v.douyin.com/x64M2NbYj0A/")!
+    private static let authorDouyinID = "13155A3_1312F04"
     private var lines: [String] = []
     private let logClock: DateFormatter = {
         let formatter = DateFormatter()
@@ -4957,8 +4957,9 @@ extension ReceiverViewController {
                     .control(CWL("画中画开启时机"), icon: ("pip.fill", .systemIndigo), pictureInPictureTiming)
                 ]),
                 SettingsSection(CWL("支持"), [
-                    .externalLink(CWL("关注作者"), icon: ("heart.fill", .systemRed), detail: CWL("抖音")) {
-                        UIApplication.shared.open(Self.authorURL)
+                    .action(CWL("关注作者"), icon: ("heart.fill", .systemRed), detail: { "抖音 \(Self.authorDouyinID)" }) { [unowned self] in
+                        UIPasteboard.general.string = Self.authorDouyinID
+                        self.alert(CWL("已复制抖音号"), "抖音号 \(Self.authorDouyinID) 已复制到剪贴板，打开抖音搜索即可关注。")
                     },
                     .page(CWL("请我喝杯咖啡"), icon: ("cup.and.saucer.fill", .systemOrange)) {
                         DeveloperSupportViewController()

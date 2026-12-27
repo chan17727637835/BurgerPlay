@@ -119,7 +119,7 @@ final class ChoiceMenu: UIControl {
         var children: [UIMenuElement] = items.indices.filter { !grouped.contains($0) }.map { action($0) }
         children.append(contentsOf: groups.compactMap(groupMenu))
         let leading: [UIMenuElement] = leadingGroups.flatMap { group -> [UIMenuElement] in
-            if group.title.isEmpty { return group.indices.filter { items.indices.contains($0) }.map(action) }
+            if group.title.isEmpty { return group.indices.filter { items.indices.contains($0) }.map { action($0) } }
             return groupMenu(group).map { [$0] } ?? []
         }
         if !leading.isEmpty { children.insert(UIMenu(title: "", options: .displayInline, children: leading), at: 0) }

@@ -6,6 +6,7 @@ final class ChoiceMenu: UIControl {
     struct Group {
         let title: String
         let indices: [Int]
+        var stripBrandPrefix: String? = nil
     }
     /// Groups reference the original flat indices, preserving callers and saved selections.
     var leadingGroups: [Group] = [] { didSet { refresh() } }
@@ -87,8 +88,8 @@ final class ChoiceMenu: UIControl {
 
     private func refresh() {
         button.configuration?.title = selectedTitle
-        func action(_ index: Int) -> UIAction {
-            UIAction(title: items[index], attributes: disabledItems.contains(index) ? .disabled : [],
+        func action(_ index: Int, displayTitle: String? = nil) -> UIAction {
+            UIAction(title: displayTitle ?? items[index], attributes: disabledItems.contains(index) ? .disabled : [],
                      state: index == selectedSegmentIndex ? .on : .off) { [weak self] _ in
                 guard let self, self.reappliesSelection || self.selectedSegmentIndex != index else { return }
                 self.selectedSegmentIndex = index
@@ -98,13 +99,24 @@ final class ChoiceMenu: UIControl {
         func groupMenu(_ group: Group) -> UIMenu? {
             let indices = group.indices.filter { items.indices.contains($0) }
             guard !indices.isEmpty else { return nil }
+            let prefix = group.stripBrandPrefix
             return UIMenu(title: group.title,
                           image: indices.contains(selectedSegmentIndex) ? UIImage(systemName: "checkmark") : nil,
                           options: group.title.isEmpty ? .displayInline : [],
-                          children: indices.map(action))
+                          children: indices.map { idx in
+                              let raw = items[idx]
+                              let label: String
+                              if let prefix, raw.hasPrefix(prefix) {
+                                  let stripped = raw.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+                                  label = stripped.isEmpty ? raw : stripped
+                              } else {
+                                  label = raw
+                              }
+                              return action(idx, displayTitle: label)
+                          })
         }
         let grouped = Set((groups + leadingGroups).flatMap(\.indices))
-        var children: [UIMenuElement] = items.indices.filter { !grouped.contains($0) }.map(action)
+        var children: [UIMenuElement] = items.indices.filter { !grouped.contains($0) }.map { action($0) }
         children.append(contentsOf: groups.compactMap(groupMenu))
         let leading: [UIMenuElement] = leadingGroups.flatMap { group -> [UIMenuElement] in
             if group.title.isEmpty { return group.indices.filter { items.indices.contains($0) }.map(action) }
@@ -162,6 +174,7 @@ struct SettingsRow {
     }
     var title: String
     var icon: (symbol: String, color: UIColor)?
+    var customImage: UIImage? = nil
     var detail: (() -> String?)?
     var kind: Kind
     var destructive = false
@@ -337,7 +350,12 @@ final class SettingsPageController: UITableViewController {
                 content.secondaryTextProperties.color = .secondaryLabel
                 content.secondaryTextProperties.numberOfLines = 0
             }
-            if let icon = row.icon { content.image = SettingsIcon.image(icon.symbol, icon.color) }
+            if let customImage = row.customImage {
+                content.image = customImage
+                content.imageProperties.maximumSize = CGSize(width: 48, height: 32)
+            } else if let icon = row.icon {
+                content.image = SettingsIcon.image(icon.symbol, icon.color)
+            }
             if row.destructive { content.textProperties.color = .systemRed }
             switch row.kind {
             case .page:

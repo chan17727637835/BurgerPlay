@@ -18,6 +18,90 @@ enum ObsidianTheme {
     static let textMuted = UIColor(red: 235.0 / 255.0, green: 235.0 / 255.0, blue: 245.0 / 255.0, alpha: 0.56)
 }
 
+struct GarageSlot: Codable, Equatable {
+    let id: UUID
+    var outputRawValue: Int
+    var wifiSSID: String
+
+    init(id: UUID = UUID(), outputRawValue: Int, wifiSSID: String) {
+        self.id = id
+        self.outputRawValue = outputRawValue
+        self.wifiSSID = wifiSSID
+    }
+}
+
+enum GarageStore {
+    static let maxSlots = 5
+    private static let slotsKey = "burgerPlayGarageSlotsV1"
+    private static let activeIDKey = "burgerPlayActiveGarageSlotID"
+
+    static func defaultSlots() -> [GarageSlot] {
+        [
+            GarageSlot(outputRawValue: 73, wifiSSID: "ZT860188"),                // 升仕 150X
+            GarageSlot(outputRawValue: 74, wifiSSID: "DIRECT-go-ZEEHO-4DEE6D")   // 极核 AE8 S+ MY24
+        ]
+    }
+
+    static func load() -> [GarageSlot] {
+        guard let data = UserDefaults.standard.data(forKey: slotsKey),
+              let decoded = try? JSONDecoder().decode([GarageSlot].self, from: data),
+              !decoded.isEmpty else {
+            return defaultSlots()
+        }
+        return Array(decoded.prefix(maxSlots))
+    }
+
+    static func save(_ slots: [GarageSlot]) {
+        let clamped = Array(slots.prefix(maxSlots))
+        if let data = try? JSONEncoder().encode(clamped) {
+            UserDefaults.standard.set(data, forKey: slotsKey)
+        }
+    }
+
+    static func loadActiveSlotID() -> UUID? {
+        UserDefaults.standard.string(forKey: activeIDKey).flatMap(UUID.init(uuidString:))
+    }
+
+    static func saveActiveSlotID(_ id: UUID?) {
+        if let id {
+            UserDefaults.standard.set(id.uuidString, forKey: activeIDKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: activeIDKey)
+        }
+    }
+}
+
+enum GarageThumbnails {
+    private static var cache: [String: UIImage] = [:]
+
+    static func listThumbnail(named assetName: String?, fallbackSymbol: String) -> UIImage? {
+        let key = assetName ?? "sym:\(fallbackSymbol)"
+        if let cached = cache[key] { return cached }
+        let targetSize = CGSize(width: 48, height: 32)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let image = renderer.image { _ in
+            if let assetName, let asset = UIImage(named: assetName), asset.size.width > 0, asset.size.height > 0 {
+                let scale = min(targetSize.width / asset.size.width, targetSize.height / asset.size.height)
+                let drawSize = CGSize(width: asset.size.width * scale, height: asset.size.height * scale)
+                let origin = CGPoint(x: (targetSize.width - drawSize.width) * 0.5, y: (targetSize.height - drawSize.height) * 0.5)
+                asset.draw(in: CGRect(origin: origin, size: drawSize))
+            } else {
+                ObsidianTheme.accentBlue.withAlphaComponent(0.16).setFill()
+                UIBezierPath(roundedRect: CGRect(origin: .zero, size: targetSize), cornerRadius: 8).fill()
+                let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+                if let symbol = UIImage(systemName: fallbackSymbol, withConfiguration: config)?
+                    .withTintColor(ObsidianTheme.accentBlueSoft, renderingMode: .alwaysOriginal) {
+                    let s = symbol.size
+                    let origin = CGPoint(x: (targetSize.width - s.width) * 0.5, y: (targetSize.height - s.height) * 0.5)
+                    symbol.draw(in: CGRect(origin: origin, size: s))
+                }
+            }
+        }
+        cache[key] = image
+        return image
+    }
+}
+
 struct GarageShowroomModel {
     let tag: String
     let name: String
@@ -31,6 +115,7 @@ struct GarageShowroomModel {
     let tip: String
     let versionText: String
     let qualityBadgeText: String?
+    let dotCount: Int
     let activeDotIndex: Int?
 }
 
@@ -55,7 +140,7 @@ final class GarageShowroomStageView: UIView {
     private let nextButton = UIButton(type: .system)
     private let specLabel = UILabel()
     private let dotsStack = UIStackView()
-    private let dotViews: [UIView] = [UIView(), UIView()]
+    private var dotViews: [UIView] = []
     private var dotWidthConstraints: [NSLayoutConstraint] = []
     private let wifiLabel = UILabel()
     private var currentImageKey: String?
@@ -93,7 +178,7 @@ final class GarageShowroomStageView: UIView {
         nameLabel.font = .systemFont(ofSize: 22, weight: .bold)
         nameLabel.textColor = ObsidianTheme.textPrimary
         nameLabel.adjustsFontSizeToFitWidth = true
-        nameLabel.minimumScaleFactor = 0.78
+        nameLabel.minimumScaleFactor = 0.72
 
         let titleColumn = UIStackView(arrangedSubviews: [tagLabel, nameLabel])
         titleColumn.axis = .vertical
@@ -201,17 +286,8 @@ final class GarageShowroomStageView: UIView {
 
         dotsStack.axis = .horizontal
         dotsStack.alignment = .center
-        dotsStack.spacing = 6
+        dotsStack.spacing = 5
         dotsStack.setContentHuggingPriority(.required, for: .horizontal)
-        for dot in dotViews {
-            dot.layer.cornerRadius = 3
-            dot.translatesAutoresizingMaskIntoConstraints = false
-            dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
-            let wc = dot.widthAnchor.constraint(equalToConstant: 6)
-            wc.isActive = true
-            dotWidthConstraints.append(wc)
-            dotsStack.addArrangedSubview(dot)
-        }
 
         wifiLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
         wifiLabel.textColor = ObsidianTheme.textPrimary
@@ -292,6 +368,23 @@ final class GarageShowroomStageView: UIView {
         contentBottomConstraint.constant = compact ? -10 : -11
     }
 
+    private func rebuildDots(count: Int) {
+        dotViews.forEach { $0.removeFromSuperview() }
+        dotViews.removeAll()
+        dotWidthConstraints.removeAll()
+        for _ in 0..<count {
+            let dot = UIView()
+            dot.layer.cornerRadius = 3
+            dot.translatesAutoresizingMaskIntoConstraints = false
+            dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
+            let wc = dot.widthAnchor.constraint(equalToConstant: 6)
+            wc.isActive = true
+            dotWidthConstraints.append(wc)
+            dotViews.append(dot)
+            dotsStack.addArrangedSubview(dot)
+        }
+    }
+
     func apply(_ model: GarageShowroomModel, slideDirection: Int = 0) {
         tagLabel.text = model.tag
         nameLabel.text = model.name
@@ -306,14 +399,17 @@ final class GarageShowroomStageView: UIView {
             qualityPill.isHidden = true
         }
 
-        if let dotIndex = model.activeDotIndex {
+        if model.dotCount > 1 {
             dotsStack.isHidden = false
             prevButton.isHidden = false
             nextButton.isHidden = false
+            if dotViews.count != model.dotCount {
+                rebuildDots(count: model.dotCount)
+            }
             for (i, dot) in dotViews.enumerated() {
-                let selected = i == dotIndex
+                let selected = (i == model.activeDotIndex)
                 dot.backgroundColor = selected ? ObsidianTheme.accentBlue : UIColor.white.withAlphaComponent(0.28)
-                dotWidthConstraints[i].constant = selected ? 14 : 6
+                dotWidthConstraints[i].constant = selected ? 13 : 6
             }
             UIView.animate(withDuration: 0.2) { self.dotsStack.layoutIfNeeded() }
         } else {
@@ -379,24 +475,25 @@ final class GarageBikeTileButton: UIControl {
         }
     }
 
-    init(imageName: String, title: String, subtitle: String) {
+    init(imageName: String? = nil, fallbackSymbol: String = "scooter", title: String = "", subtitle: String = "") {
         super.init(frame: .zero)
-        setup(imageName: imageName, title: title, subtitle: subtitle)
+        setup()
+        update(imageName: imageName, fallbackSymbol: fallbackSymbol, title: title, subtitle: subtitle, selected: false, enabled: true)
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        setup(imageName: "", title: "", subtitle: "")
+        setup()
     }
 
-    private func setup(imageName: String, title: String, subtitle: String) {
+    private func setup() {
         layer.cornerRadius = 16
         layer.cornerCurve = .continuous
         isAccessibilityElement = true
         accessibilityTraits = .button
 
-        imageView.image = UIImage(named: imageName)
         imageView.contentMode = .scaleAspectFit
+        imageView.tintColor = ObsidianTheme.accentBlueSoft
         imageView.isUserInteractionEnabled = false
         imageView.layer.shadowColor = UIColor.black.cgColor
         imageView.layer.shadowOpacity = 0.45
@@ -404,20 +501,18 @@ final class GarageBikeTileButton: UIControl {
         imageView.layer.shadowOffset = CGSize(width: 0, height: 4)
         imageView.heightAnchor.constraint(equalToConstant: 42).isActive = true
 
-        titleLabel.text = title
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 1
         titleLabel.adjustsFontSizeToFitWidth = true
-        titleLabel.minimumScaleFactor = 0.76
+        titleLabel.minimumScaleFactor = 0.72
         titleLabel.isUserInteractionEnabled = false
 
-        subtitleLabel.text = subtitle
         subtitleLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
         subtitleLabel.textAlignment = .center
         subtitleLabel.numberOfLines = 1
         subtitleLabel.adjustsFontSizeToFitWidth = true
-        subtitleLabel.minimumScaleFactor = 0.8
+        subtitleLabel.minimumScaleFactor = 0.78
         subtitleLabel.isUserInteractionEnabled = false
 
         // Keep v1.0.4 clean tile without top-right checkmark badge.
@@ -434,12 +529,16 @@ final class GarageBikeTileButton: UIControl {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
         ])
-
-        accessibilityLabel = "\(title)，\(subtitle)"
-        updateAppearance()
     }
 
-    func update(title: String, subtitle: String, selected: Bool, enabled: Bool) {
+    func update(imageName: String?, fallbackSymbol: String, title: String, subtitle: String, selected: Bool, enabled: Bool) {
+        if let imageName, let asset = UIImage(named: imageName) {
+            imageView.image = asset
+            imageView.preferredSymbolConfiguration = nil
+        } else {
+            imageView.image = UIImage(systemName: fallbackSymbol)
+            imageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+        }
         titleLabel.text = title
         subtitleLabel.text = subtitle
         accessibilityLabel = "\(title)，\(subtitle)"
@@ -456,6 +555,133 @@ final class GarageBikeTileButton: UIControl {
         titleLabel.textColor = isSelected ? ObsidianTheme.accentBlueSoft : ObsidianTheme.textPrimary
         subtitleLabel.textColor = isSelected ? ObsidianTheme.accentBlueSoft.withAlphaComponent(0.85) : ObsidianTheme.textMuted
         alpha = isLocked ? 0.48 : 1.0
+    }
+}
+
+final class GarageSwitcherStripView: UIView {
+    struct Item {
+        let id: UUID
+        let imageName: String?
+        let fallbackSymbol: String
+        let title: String
+        let subtitle: String
+        let selected: Bool
+    }
+
+    var onSelectSlot: ((UUID) -> Void)?
+
+    private let rootStack = UIStackView()
+    private let hintRow = UIStackView()
+    private let hintLeftLabel = UILabel()
+    private let hintRightLabel = UILabel()
+    private let gridStack = UIStackView()
+    private let scrollView = UIScrollView()
+    private let railStack = UIStackView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setup()
+    }
+
+    private func setup() {
+        hintLeftLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
+        hintLeftLabel.textColor = ObsidianTheme.textMuted
+        hintRightLabel.font = .systemFont(ofSize: 11.5, weight: .regular)
+        hintRightLabel.textColor = ObsidianTheme.textMuted
+        hintRightLabel.text = "左右滑动查看更多 →"
+        hintRightLabel.textAlignment = .right
+
+        hintRow.axis = .horizontal
+        hintRow.alignment = .center
+        hintRow.addArrangedSubview(hintLeftLabel)
+        hintRow.addArrangedSubview(UIView())
+        hintRow.addArrangedSubview(hintRightLabel)
+
+        gridStack.axis = .horizontal
+        gridStack.distribution = .fillEqually
+        gridStack.spacing = 10
+
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.alwaysBounceHorizontal = true
+        railStack.axis = .horizontal
+        railStack.spacing = 8
+        railStack.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(railStack)
+        NSLayoutConstraint.activate([
+            railStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
+            railStack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
+            railStack.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
+            railStack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
+            railStack.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
+        ])
+
+        rootStack.axis = .vertical
+        rootStack.spacing = 6
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        rootStack.addArrangedSubview(hintRow)
+        rootStack.addArrangedSubview(gridStack)
+        rootStack.addArrangedSubview(scrollView)
+        addSubview(rootStack)
+        NSLayoutConstraint.activate([
+            rootStack.topAnchor.constraint(equalTo: topAnchor),
+            rootStack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            rootStack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            rootStack.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+    }
+
+    func configure(items: [Item], enabled: Bool) {
+        let isRail = items.count >= 3
+        hintRow.isHidden = !isRail
+        gridStack.isHidden = isRail
+        scrollView.isHidden = !isRail
+        hintLeftLabel.text = "我的车库（\(items.count)/\(GarageStore.maxSlots)）"
+
+        gridStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        railStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        var selectedButton: GarageBikeTileButton?
+        for item in items {
+            let button = GarageBikeTileButton(
+                imageName: item.imageName,
+                fallbackSymbol: item.fallbackSymbol,
+                title: item.title,
+                subtitle: item.subtitle
+            )
+            button.update(
+                imageName: item.imageName,
+                fallbackSymbol: item.fallbackSymbol,
+                title: item.title,
+                subtitle: item.subtitle,
+                selected: item.selected,
+                enabled: enabled
+            )
+            let slotID = item.id
+            button.addAction(UIAction { [weak self] _ in
+                self?.onSelectSlot?(slotID)
+            }, for: .touchUpInside)
+
+            if isRail {
+                button.widthAnchor.constraint(equalToConstant: 138).isActive = true
+                railStack.addArrangedSubview(button)
+            } else {
+                gridStack.addArrangedSubview(button)
+            }
+            if item.selected { selectedButton = button }
+        }
+
+        if isRail, let selectedButton {
+            DispatchQueue.main.async {
+                self.scrollView.layoutIfNeeded()
+                let rect = selectedButton.convert(selectedButton.bounds, to: self.scrollView).insetBy(dx: -12, dy: 0)
+                self.scrollView.scrollRectToVisible(rect, animated: true)
+            }
+        }
     }
 }
 

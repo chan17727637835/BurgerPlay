@@ -396,9 +396,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let statusRowView = UIStackView()
     private let statusDotView = UIImageView()
     private let statusBadgeLabel = UILabel()
-    private let quickBikeRow = UIStackView()
-    private let quickZontesButton = GarageBikeTileButton(imageName: "Bike150X", title: "升仕 150X", subtitle: "ZT860188")
-    private let quickZeehoAE8Button = GarageBikeTileButton(imageName: "BikeAE8", title: "极核 AE8 S+ MY24", subtitle: "ZEEHO-4DEE6D")
+    private let garageStripView = GarageSwitcherStripView()
+    private var garageSlots: [GarageSlot] = GarageStore.load()
+    private var activeGarageSlotID: UUID? = GarageStore.loadActiveSlotID()
     private let heading = UILabel()
     private let explanation = UILabel()
     private let statusLabel = UILabel()
@@ -441,8 +441,73 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case carLinkDirect = 201
         case declaredProtocol = 202
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE8, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150, .storr500, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS625X, .vogeDS800X, .zontes150X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
-        var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
+        // Pruned BurgerPlay output menu: 通用输出 (4) + 极核 (8) + 升仕 (4, without 150D) + 张雪 (3) = 19 items.
+        static let menuOrder: [Self] = [
+            .browser, .carLife, .carLinkDirect, .airPlay,
+            .zeehoAE8, .zeeho, .zeehoAE6, .zeehoSEPlus, .zeehoAE5i, .zeehoAE2, .zeehoAE4i, .zeehoAE3,
+            .zontes150X, .zontes368E, .zontes368G, .zontes703RR,
+            .zxmoto820r, .zxmoto25, .zxmoto26
+        ]
+        var menuIndex: Int { Self.menuOrder.firstIndex(of: self) ?? 0 }
+        var brandName: String {
+            switch self {
+            case .zeeho, .zeehoAE8, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3:
+                return CWL("极核")
+            case .zontes150X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR:
+                return CWL("升仕")
+            case .zxmoto820r, .zxmoto25, .zxmoto26:
+                return CWL("张雪")
+            default:
+                return "通用输出"
+            }
+        }
+        var shortModelName: String {
+            let full = title
+            let brand = brandName
+            if brand != "通用输出", full.hasPrefix(brand) {
+                let stripped = full.dropFirst(brand.count).trimmingCharacters(in: .whitespaces)
+                return stripped.isEmpty ? full : stripped
+            }
+            return full
+        }
+        var bikeAssetName: String? {
+            switch self {
+            case .zontes150X: return "Bike150X"
+            case .zontes368E: return "Bike368E"
+            case .zontes368G: return "Bike368G"
+            case .zontes703RR: return "Bike703RR"
+            case .zeehoAE8: return "BikeAE8"
+            case .zeeho: return "BikeAE4Max2"
+            case .zeehoAE6: return "BikeAE6Pro"
+            case .zeehoSEPlus: return "BikeSEPlus"
+            case .zxmoto820r: return "Bike820R"
+            case .zxmoto25: return "Bike500RR25"
+            case .zxmoto26: return "Bike500RR26"
+            default: return nil
+            }
+        }
+        var fallbackSymbolName: String {
+            switch self {
+            case .browser: return "globe"
+            case .carLife, .carLinkDirect: return "car.rear.fill"
+            case .airPlay: return "airplayvideo"
+            default: return "scooter"
+            }
+        }
+        var defaultSuggestedWiFi: String {
+            switch self {
+            case .zontes150X: return "ZT860188"
+            case .zeehoAE8: return "DIRECT-go-ZEEHO-4DEE6D"
+            case .zxmoto25, .zxmoto26: return "iteAP"
+            default: return ""
+            }
+        }
+        static let pickerBrandGroups: [(title: String, outputs: [Self])] = [
+            (CWL("极核"), [.zeehoAE8, .zeeho, .zeehoAE6, .zeehoSEPlus, .zeehoAE5i, .zeehoAE2, .zeehoAE4i, .zeehoAE3]),
+            (CWL("升仕"), [.zontes150X, .zontes368E, .zontes368G, .zontes703RR]),
+            (CWL("张雪"), [.zxmoto820r, .zxmoto25, .zxmoto26]),
+            ("通用输出", [.browser, .carLife, .carLinkDirect, .airPlay])
+        ]
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
             switch self {
@@ -960,7 +1025,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 let ssid = network?.ssid
                 self.detectedWiFiSSID = ssid
                 if self.isAutoSwitchByWiFiEnabled, let ssid {
-                    if ssid == "ZT860188" && (self.outputMode != .zontes150X || self.importedVehicle != nil) {
+                    if let matchedSlot = self.garageSlots.first(where: { !$0.wifiSSID.isEmpty && $0.wifiSSID == ssid }) {
+                        if self.activeGarageSlotID != matchedSlot.id || self.outputMode.rawValue != matchedSlot.outputRawValue || self.importedVehicle != nil {
+                            self.selectGarageSlot(matchedSlot.id, slideDirection: 1)
+                        }
+                    } else if ssid == "ZT860188" && (self.outputMode != .zontes150X || self.importedVehicle != nil) {
                         self.selectQuickBike(.zontes150X, slideDirection: -1)
                     } else if ssid == "DIRECT-go-ZEEHO-4DEE6D" && (self.outputMode != .zeehoAE8 || self.importedVehicle != nil) {
                         self.selectQuickBike(.zeehoAE8, slideDirection: 1)
@@ -1074,9 +1143,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         heroCard.clipsToBounds = true
         garageStageLandscapeWidth = garageStageView.widthAnchor.constraint(equalTo: heroCard.widthAnchor, multiplier: 0.54)
         garageStageView.onSwipeSwitch = { [weak self] direction in
-            guard let self else { return }
-            let target: HeadUnitOutput = (self.outputMode == .zontes150X) ? .zeehoAE8 : .zontes150X
-            self.selectQuickBike(target, slideDirection: direction)
+            guard let self, !self.garageSlots.isEmpty else { return }
+            let count = self.garageSlots.count
+            let currentIdx = self.garageSlots.firstIndex(where: { $0.id == self.activeGarageSlotID }) ?? 0
+            let nextIdx = (currentIdx + direction + count) % count
+            self.selectGarageSlot(self.garageSlots[nextIdx].id, slideDirection: direction)
         }
         let stack = UIStackView(arrangedSubviews: [heroCard])
         configureSettingsControls()
@@ -1086,14 +1157,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         applyAppearance()
         refreshVideoOutputSummary()
 
-        quickZontesButton.addAction(UIAction { [weak self] _ in self?.selectQuickBike(.zontes150X) }, for: .touchUpInside)
-        quickZeehoAE8Button.addAction(UIAction { [weak self] _ in self?.selectQuickBike(.zeehoAE8) }, for: .touchUpInside)
-        quickBikeRow.addArrangedSubview(quickZontesButton)
-        quickBikeRow.addArrangedSubview(quickZeehoAE8Button)
-        quickBikeRow.axis = .horizontal
-        quickBikeRow.distribution = .fillEqually
-        quickBikeRow.spacing = 10
-        heroBodyStack.addArrangedSubview(quickBikeRow)
+        garageStripView.onSelectSlot = { [weak self] slotID in
+            guard let self else { return }
+            let curIdx = self.garageSlots.firstIndex(where: { $0.id == self.activeGarageSlotID }) ?? 0
+            let targetIdx = self.garageSlots.firstIndex(where: { $0.id == slotID }) ?? curIdx
+            let dir = targetIdx > curIdx ? 1 : (targetIdx < curIdx ? -1 : 0)
+            self.selectGarageSlot(slotID, slideDirection: dir)
+        }
+        heroBodyStack.addArrangedSubview(garageStripView)
         refreshQuickBikeButtons()
 
         var startConfig = UIButton.Configuration.filled()
@@ -2075,12 +2146,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         portStatus.text = browserPortError ?? (running ? CWL("停止 CarPlay 后可修改端口。") : CWL("启动 CarPlay 后即可打开上方地址。"))
         let showsLocalOutput = modeControl.selectedSegmentIndex != 2
         let isLocalMode = modeControl.selectedSegmentIndex == 1
-        let isPrimaryBike = isLocalMode && importedVehicle == nil && (outputMode == .zontes150X || outputMode == .zeehoAE8)
-        quickBikeRow.isHidden = !showsLocalOutput
+        let isBikeShowroomCard = isLocalMode && importedVehicle == nil && (outputMode.motorcycleProfile != nil || outputMode.zeehoProfile != nil || outputMode.eylink || outputMode.isZXMoto)
+        garageStripView.isHidden = !showsLocalOutput
         refreshQuickBikeButtons()
         refreshGarageShowroomUI(slideDirection: 0)
         refreshStartButtonAppearance()
-        zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil
+        zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil || isBikeShowroomCard
         if !running {
             let address = usesAutomaticZeehoAddress ? "自动查找仪表 IP" : "仪表 IP：\(activeZeehoAddressField.text ?? "192.168.0.1")"
             updateZeehoStatus("等待启动 CarPlay · \(address)")
@@ -2093,14 +2164,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         } else {
             motorcycleCardInstructions?.text = CWL("加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。")
         }
-        motorcycleCard.isHidden = !showsLocalOutput || outputMode.motorcycleProfile == nil || isPrimaryBike
-        garageConnectionCard.isHidden = !isPrimaryBike
+        motorcycleCard.isHidden = !showsLocalOutput || outputMode.motorcycleProfile == nil || isBikeShowroomCard
+        garageConnectionCard.isHidden = !isBikeShowroomCard
         vogeTestPatternButton.isHidden = outputMode != .voge250RR || modeControl.selectedSegmentIndex != 1
         cfmotoCard.isHidden = !showsLocalOutput || !outputMode.cfmoto
         if !running {
             updateCfmotoStatus("等待启动 CarPlay · 仪表 IP：\(cfmotoAddressField.text?.isEmpty == false ? cfmotoAddressField.text! : "自动取网关")")
         }
-        eylinkCard.isHidden = !showsLocalOutput || !outputMode.eylink
+        eylinkCard.isHidden = !showsLocalOutput || !outputMode.eylink || isBikeShowroomCard
         if !running {
             updateEylinkStatus("等待启动 CarPlay · 仪表 IP：\(eylinkAddressField.text?.isEmpty == false ? eylinkAddressField.text! : "192.168.43.1")")
         }
@@ -3724,23 +3795,11 @@ extension ReceiverViewController {
     /// settings pages; the rest of this controller reads them directly.
     fileprivate func configureSettingsControls() {
         let brands: [(String, [HeadUnitOutput])] = [
-            (CWL("九号"), [.ninebot43, .ninebot, .ninebotSeven]),
-            (CWL("台铃"), [.tailing, .tailingSeven]),
-            (CWL("极核"), [.zeeho, .zeehoAE8, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3]),
-            (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .cfmoto500SR]),
-            (CWL("首驱"), [.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]),
-            (CWL("本田"), [.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150]),
-            (CWL("高金"), [.storr500]),
-            (CWL("赛科龙"), [.zongshenRT150E]),
-            (CWL("豪爵"), [.ufr150vvl]),
-            (CWL("张雪"), [.zxmoto820r, .zxmoto25, .zxmoto26]),
-            (CWL("贝纳利"), [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK]), (CWL("无极"), [.vogeDS625X, .vogeDS800X, .vogeSR150C, .voge250RR]),
-            (CWL("升仕"), [.zontes150X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR]),
-            (CWL("钱江"), [.qjSRT550, .qjSaisai450, .qjSaisai600RS]),
-            (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
-            (CWL("摩托莫里尼"), [.moriniXCape1200])
+            (CWL("极核"), [.zeehoAE8, .zeeho, .zeehoAE6, .zeehoSEPlus, .zeehoAE5i, .zeehoAE2, .zeehoAE4i, .zeehoAE3]),
+            (CWL("升仕"), [.zontes150X, .zontes368E, .zontes368G, .zontes703RR]),
+            (CWL("张雪"), [.zxmoto820r, .zxmoto25, .zxmoto26])
         ]
-        headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex)) }
+        headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex), stripBrandPrefix: $0.0) }
 
 
         let automaticStartEnabled = UserDefaults.standard.bool(forKey: "experimentalInstrumentAutoStart")
@@ -3824,8 +3883,17 @@ extension ReceiverViewController {
         let legacyOutput: HeadUnitOutput = defaults.bool(forKey: "carLifeEnabled") ? .carLife : .browser
         let migratedOutput = previousOutput.map { $0 == 1 ? HeadUnitOutput.carLife : .browser } ?? legacyOutput
         let restoredOutput = savedOutput.flatMap(HeadUnitOutput.init(rawValue:)) ?? migratedOutput
-        // Retired output IDs stay reserved so existing preferences cannot select a different vehicle.
-        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.firstIndex(of: restoredOutput) ?? HeadUnitOutput.browser.menuIndex
+        // Keep garage slots valid against the pruned menuOrder.
+        garageSlots = garageSlots.filter { slot in
+            guard let output = HeadUnitOutput(rawValue: slot.outputRawValue) else { return false }
+            return HeadUnitOutput.menuOrder.contains(output)
+        }
+        if garageSlots.isEmpty { garageSlots = GarageStore.defaultSlots(); GarageStore.save(garageSlots) }
+        if activeGarageSlotID == nil || !garageSlots.contains(where: { $0.id == activeGarageSlotID }) {
+            activeGarageSlotID = garageSlots.first(where: { $0.outputRawValue == restoredOutput.rawValue })?.id ?? garageSlots.first?.id
+            GarageStore.saveActiveSlotID(activeGarageSlotID)
+        }
+        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.firstIndex(of: restoredOutput) ?? HeadUnitOutput.zontes150X.menuIndex
         if let id = defaults.string(forKey: "importedVehiclePresetID"),
            let index = vehiclePresets.firstIndex(where: { $0.id == id }) {
             headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.count + index
@@ -4179,7 +4247,47 @@ extension ReceiverViewController {
         updateVideoAspect()
         reloadVisibleSettings()
     }
+    private func applyWiFiSSIDForSlot(_ ssid: String) {
+        let trimmed = ssid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !running, !waitingForNetwork else { return }
+        if let existing = WiFiPresetStore.presets().first(where: { $0.ssid == trimmed }) {
+            if ssidField.text != existing.ssid || WiFiPresetStore.selected()?.ssid != existing.ssid {
+                applyWiFiPreset(existing)
+            }
+        } else {
+            let preset = WiFiPreset(ssid: trimmed, channel: 36, isOpen: false)
+            WiFiPresetStore.upsert(ssid: preset.ssid, channel: preset.channel, isOpen: preset.isOpen)
+            applyWiFiPreset(preset)
+        }
+    }
+    private func selectGarageSlot(_ slotID: UUID, slideDirection: Int = 0) {
+        guard let slot = garageSlots.first(where: { $0.id == slotID }),
+              let target = HeadUnitOutput(rawValue: slot.outputRawValue) else { return }
+        if running || waitingForNetwork {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            showGarageToast("投屏中，请先停止再切换车型")
+            return
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        activeGarageSlotID = slot.id
+        GarageStore.saveActiveSlotID(slot.id)
+        if outputMode != target || importedVehicle != nil {
+            headUnitOutput.selectedSegmentIndex = target.menuIndex
+            headUnitOutputChanged()
+        }
+        if !slot.wifiSSID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applyWiFiSSIDForSlot(slot.wifiSSID)
+        } else {
+            applyPreferredWiFiPresetForCurrentOutput()
+        }
+        refreshQuickBikeButtons()
+        refreshGarageShowroomUI(slideDirection: slideDirection)
+    }
     private func selectQuickBike(_ target: HeadUnitOutput, slideDirection: Int = 0) {
+        if let matchingSlot = garageSlots.first(where: { $0.outputRawValue == target.rawValue }) {
+            selectGarageSlot(matchingSlot.id, slideDirection: slideDirection)
+            return
+        }
         if running || waitingForNetwork {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             showGarageToast("投屏中，请先停止再切换车型")
@@ -4198,63 +4306,72 @@ extension ReceiverViewController {
         }
     }
     private func currentGarageShowroomModel() -> GarageShowroomModel {
-        let shortVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.5"
+        let shortVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.0"
         let versionText = "v\(shortVersion)"
-        let qualityText = isLowPower1xEnabled ? "1× 省电" : "2× 超清"
-        let configuredSSID = (ssidField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeSlot = garageSlots.first(where: { $0.id == activeGarageSlotID })
+        let activeIdx = garageSlots.firstIndex(where: { $0.id == activeGarageSlotID })
+        let configuredSSID = (activeSlot?.wifiSSID.isEmpty == false ? activeSlot!.wifiSSID : (ssidField.text ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+        let shortWiFi = configuredSSID.isEmpty ? "无预设" : configuredSSID.replacingOccurrences(of: "DIRECT-go-", with: "")
+        let isSupersampledBike = (outputMode == .zontes150X || outputMode == .zeehoAE8) && importedVehicle == nil
+        let qualityText: String? = isSupersampledBike ? (isLowPower1xEnabled ? "1× 省电" : "2× 超清") : nil
+
+        let stageSpec: String
+        let canvasSpec: String
+        let protocolSpec: String
+        let tip: String
+
         if importedVehicle == nil && outputMode == .zontes150X {
-            let fullWiFi = configuredSSID.isEmpty ? "ZT860188" : configuredSSID
-            let canvasSpec = isLowPower1xEnabled ? "800×368 原生低发热（0 黑边）" : "1600×736 → 800×368（0 黑边）"
-            return GarageShowroomModel(
-                tag: "ZONTES 150X",
-                name: "升仕 150X",
-                imageName: "Bike150X",
-                fallbackSymbol: "scooter",
-                stageSpec: "800×368 满屏 · 30 FPS",
-                shortWiFi: "ZT860188",
-                fullWiFi: fullWiFi,
-                canvasSpec: canvasSpec,
-                protocolSpec: "EasyConn / PXC · 自动校时",
-                tip: "连接升仕 150X 仪表 Wi-Fi（\(fullWiFi)）并打开仪表投屏页面后，点击上方「启动本机 CarPlay」。",
-                versionText: versionText,
-                qualityBadgeText: qualityText,
-                activeDotIndex: 0
-            )
+            stageSpec = "800×368 满屏 · 30 FPS"
+            canvasSpec = isLowPower1xEnabled ? "800×368 原生低发热（0 黑边）" : "1600×736 → 800×368（0 黑边）"
+            protocolSpec = "EasyConn / PXC · 自动校时"
+            tip = "连接升仕 150X 仪表 Wi-Fi（\(configuredSSID.isEmpty ? "ZT860188" : configuredSSID)）并打开投屏页面后，点击上方「启动本机 CarPlay」。"
+        } else if importedVehicle == nil && outputMode == .zeehoAE8 {
+            stageSpec = "800×400 满屏 · 30 FPS"
+            canvasSpec = isLowPower1xEnabled ? "800×400 原生低发热（0 黑边）" : "1600×800 → 800×400（0 黑边）"
+            protocolSpec = "EasyConn / PXC · 自动校时"
+            tip = "连接极核 AE8 S+ MY24 仪表 Wi-Fi（\(configuredSSID.isEmpty ? "DIRECT-go-ZEEHO-4DEE6D" : configuredSSID)），退出极核官方投屏后启动即可。"
+        } else if importedVehicle == nil && outputMode == .zxmoto820r {
+            stageSpec = "800×368 · EYLink · 30 FPS"
+            canvasSpec = "800×368 · TCP 11111/11113"
+            protocolSpec = "EYLink · H.264"
+            tip = "加入张雪 820R 仪表 Wi-Fi（iteAP 或 ZXMOTO-…），打开投屏导航后启动 CarPlay。"
+        } else if importedVehicle == nil && outputMode.isZXMoto {
+            stageSpec = "800×384 · 30 FPS · 实验"
+            canvasSpec = "800×384 · \(outputMode.zxmotoPresetAddress ?? "192.168.13.1")"
+            protocolSpec = "ZXMOTO / EYLink · H.264"
+            tip = "加入 \(outputMode.title) 仪表 Wi-Fi，打开投屏导航后启动 CarPlay。"
+        } else if importedVehicle == nil, let mp = outputMode.motorcycleProfile {
+            stageSpec = mp.detail
+            canvasSpec = "随仪表协商输出"
+            protocolSpec = "EasyConn / PXC · H.264"
+            tip = mp.instructions
+        } else if importedVehicle == nil && outputMode.zeehoProfile != nil {
+            stageSpec = "ZEEHO · H.264"
+            canvasSpec = "跟随仪表上报尺寸"
+            protocolSpec = "ZEEHO · H.264"
+            tip = "先在 BurgerPlay 点「启动本机 CarPlay」，若仪表未出画再去极核 APP 打开仪表投屏导航，出画后切回。"
+        } else {
+            stageSpec = "本机 CarPlay 投屏"
+            canvasSpec = "按当前设置输出"
+            protocolSpec = outputMode.title
+            tip = "可在右上角设置调整输出参数或编辑「我的车库」。"
         }
-        if importedVehicle == nil && outputMode == .zeehoAE8 {
-            let fullWiFi = configuredSSID.isEmpty ? "DIRECT-go-ZEEHO-4DEE6D" : configuredSSID
-            let canvasSpec = isLowPower1xEnabled ? "800×400 原生低发热（0 黑边）" : "1600×800 → 800×400（0 黑边）"
-            return GarageShowroomModel(
-                tag: "ZEEHO AE8 S+ MY24",
-                name: "极核 AE8 S+ MY24",
-                imageName: "BikeAE8",
-                fallbackSymbol: "scooter",
-                stageSpec: "800×400 满屏 · 30 FPS",
-                shortWiFi: "ZEEHO-4DEE6D",
-                fullWiFi: fullWiFi,
-                canvasSpec: canvasSpec,
-                protocolSpec: "EasyConn / PXC · 自动校时",
-                tip: "连接极核 AE8 S+ MY24 仪表 Wi-Fi（\(fullWiFi)），退出极核官方投屏后启动即可。",
-                versionText: versionText,
-                qualityBadgeText: qualityText,
-                activeDotIndex: 1
-            )
-        }
-        let fallbackWiFi = configuredSSID.isEmpty ? "未选 Wi-Fi" : configuredSSID
+
         return GarageShowroomModel(
-            tag: "BURGERPLAY",
-            name: importedVehicle?.displayName ?? outputMode.title,
-            imageName: nil,
-            fallbackSymbol: outputMode == .browser ? "globe" : "scooter",
-            stageSpec: "本机 CarPlay 投屏",
-            shortWiFi: fallbackWiFi,
-            fullWiFi: fallbackWiFi,
-            canvasSpec: "按当前设置输出",
-            protocolSpec: outputMode.title,
-            tip: "可在右上角设置调整输出参数，或点击下方一键切回升仕 150X / 极核 AE8 S+ MY24。",
+            tag: importedVehicle == nil ? outputMode.brandName : "车型预设",
+            name: importedVehicle?.displayName ?? outputMode.shortModelName,
+            imageName: importedVehicle == nil ? outputMode.bikeAssetName : nil,
+            fallbackSymbol: outputMode.fallbackSymbolName,
+            stageSpec: stageSpec,
+            shortWiFi: shortWiFi,
+            fullWiFi: configuredSSID.isEmpty ? "未设置" : configuredSSID,
+            canvasSpec: canvasSpec,
+            protocolSpec: protocolSpec,
+            tip: tip,
             versionText: versionText,
-            qualityBadgeText: nil,
-            activeDotIndex: nil
+            qualityBadgeText: qualityText,
+            dotCount: garageSlots.count,
+            activeDotIndex: activeIdx
         )
     }
     private func refreshGarageShowroomUI(animated: Bool = false, slideDirection: Int = 0) {
@@ -4337,9 +4454,21 @@ extension ReceiverViewController {
     }
     private func refreshQuickBikeButtons() {
         let enabled = !running && !waitingForNetwork
-        let current: HeadUnitOutput? = importedVehicle == nil ? outputMode : nil
-        quickZontesButton.update(title: "升仕 150X", subtitle: "ZT860188", selected: current == .zontes150X, enabled: enabled)
-        quickZeehoAE8Button.update(title: "极核 AE8 S+ MY24", subtitle: "ZEEHO-4DEE6D", selected: current == .zeehoAE8, enabled: enabled)
+        let items: [GarageSwitcherStripView.Item] = garageSlots.compactMap { slot in
+            guard let output = HeadUnitOutput(rawValue: slot.outputRawValue) else { return nil }
+            let trimmed = slot.wifiSSID.trimmingCharacters(in: .whitespacesAndNewlines)
+            let subtitle = trimmed.isEmpty ? "无预设" : trimmed.replacingOccurrences(of: "DIRECT-go-", with: "")
+            let selected = (importedVehicle == nil && activeGarageSlotID == slot.id) || (importedVehicle == nil && activeGarageSlotID == nil && outputMode == output)
+            return GarageSwitcherStripView.Item(
+                id: slot.id,
+                imageName: output.bikeAssetName,
+                fallbackSymbol: output.fallbackSymbolName,
+                title: output.title,
+                subtitle: subtitle,
+                selected: selected
+            )
+        }
+        garageStripView.configure(items: items, enabled: enabled)
     }
     @objc private func audioSettingChanged() {
         UserDefaults.standard.set(selectedSoundOutput.rawValue, forKey: "soundOutput")
@@ -4506,6 +4635,7 @@ extension ReceiverViewController {
                 for output in self.suggestedOutputs(hint) where !options.contains(output) { options.append(output) }
             }
         }
+        options = options.filter { HeadUnitOutput.menuOrder.contains($0) }
         guard !options.isEmpty, !options.contains(outputMode) else { return }
         guard !didShowInstrumentSuggestion else { return }
         let source = mode != nil ? CWL("收到九号仪表应答") : hints.isEmpty ? CWL("根据 Wi-Fi 名称推荐") : CWL("发现仪表广播")
@@ -4764,23 +4894,41 @@ extension ReceiverViewController {
             if outputMode == .browser {
                 connection.append(.page(CWL("HTTPS 设置"), icon: ("lock.shield", .systemBlue)) { [unowned self] in self.httpsSettingsPage() })
             }
-            var zontesRow = SettingsRow.action("升仕 150X", icon: ("scooter", ObsidianTheme.accentBlue), detail: { "ZT860188" }) { [unowned self] in
-                self.selectQuickBike(.zontes150X)
+            var garageRows: [SettingsRow] = garageSlots.compactMap { slot in
+                guard let output = HeadUnitOutput(rawValue: slot.outputRawValue) else { return nil }
+                var row = SettingsRow.page(output.title, detail: {
+                    (self.activeGarageSlotID == slot.id && self.importedVehicle == nil) ? "当前" : "编辑"
+                }) { [unowned self] in
+                    self.garageSlotEditorPage(editing: slot)
+                }
+                row.customImage = GarageThumbnails.listThumbnail(named: output.bikeAssetName, fallbackSymbol: output.fallbackSymbolName)
+                row.subtitle = { slot.wifiSSID.isEmpty ? "未设 Wi-Fi 预设" : slot.wifiSSID }
+                if self.garageSlots.count > 1 {
+                    row.onDelete = { [weak self] in
+                        guard let self, self.garageSlots.count > 1 else { return }
+                        self.garageSlots.removeAll { $0.id == slot.id }
+                        GarageStore.save(self.garageSlots)
+                        if self.activeGarageSlotID == slot.id {
+                            self.activeGarageSlotID = self.garageSlots.first?.id
+                            GarageStore.saveActiveSlotID(self.activeGarageSlotID)
+                        }
+                        self.refreshQuickBikeButtons()
+                        self.refreshGarageShowroomUI(slideDirection: 0)
+                    }
+                }
+                return row
             }
-            zontesRow.checked = { [unowned self] in self.importedVehicle == nil && self.outputMode == .zontes150X }
-            zontesRow.subtitle = { "ZT860188 · 800×368 满屏" }
-            var ae8Row = SettingsRow.action("极核 AE8 S+ MY24", icon: ("scooter", ObsidianTheme.accentBlue), detail: { "ZEEHO-4DEE6D" }) { [unowned self] in
-                self.selectQuickBike(.zeehoAE8)
+            if garageSlots.count < GarageStore.maxSlots {
+                garageRows.append(.page("添加车辆到车库", icon: ("plus.circle.fill", ObsidianTheme.accentBlue)) { [unowned self] in
+                    self.garageSlotEditorPage(editing: nil)
+                })
+            } else {
+                garageRows.append(.info("已达车库上限", "\(GarageStore.maxSlots)/\(GarageStore.maxSlots)"))
             }
-            ae8Row.checked = { [unowned self] in self.importedVehicle == nil && self.outputMode == .zeehoAE8 }
-            ae8Row.subtitle = { "DIRECT-go-ZEEHO-4DEE6D · 800×400 满屏" }
+            garageRows.append(.control("渲染画质档位", icon: ("sparkles", ObsidianTheme.accentBlue), lowPowerQualityControl))
+            garageRows.append(.control("按当前 Wi-Fi 自动切车", icon: ("wifi", ObsidianTheme.runningGreen), autoSwitchWiFiSwitch))
             return [
-                SettingsSection("我的车库", footer: "切换后自动匹配对应 Wi-Fi 预设；1× 低温省电适合夏天长途骑行降发热。", [
-                    zontesRow,
-                    ae8Row,
-                    .control("渲染画质档位", icon: ("sparkles", ObsidianTheme.accentBlue), lowPowerQualityControl),
-                    .control("按当前 Wi-Fi 自动切车", icon: ("wifi", ObsidianTheme.runningGreen), autoSwitchWiFiSwitch)
-                ]),
+                SettingsSection("我的车库（\(garageSlots.count)/\(GarageStore.maxSlots)）", footer: "点击车辆可编辑车型预设与绑定的 Wi-Fi 预设；1× 低温省电适合夏天长途骑行降发热。", garageRows),
                 SettingsSection(CWL("连接与输出"), footer: CWL("打开 App 或切换 Wi-Fi 时自动识别仪表。发现匹配的预设后，确认才会切换。"), connection),
                 SettingsSection("CarPlay", footer: CWL("停止投屏后可切换。纯地图只影响外接画面，请在手机上操作。等待副屏或副屏断开时显示主屏。"), [
                     .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
@@ -4824,6 +4972,148 @@ extension ReceiverViewController {
                     .page(CWL("关于"), icon: ("info.circle.fill", .systemGray)) { [unowned self] in self.aboutPage() }
                 ])
             ]
+        }
+    }
+
+    // MARK: 我的车库编辑
+
+    private func garageSlotEditorPage(editing existingSlot: GarageSlot?) -> SettingsPageController {
+        let isNew = existingSlot == nil
+        let usedRaw = Set(garageSlots.map(\.outputRawValue))
+        let defaultOutput = HeadUnitOutput.menuOrder.first(where: { !usedRaw.contains($0.rawValue) && $0.bikeAssetName != nil }) ?? .zontes150X
+        var draftOutput = existingSlot.flatMap { HeadUnitOutput(rawValue: $0.outputRawValue) } ?? defaultOutput
+        var draftWiFi = existingSlot?.wifiSSID ?? draftOutput.defaultSuggestedWiFi
+
+        let wifiField = UITextField()
+        wifiField.text = draftWiFi
+        wifiField.addAction(UIAction { _ in
+            draftWiFi = wifiField.text ?? ""
+        }, for: .editingChanged)
+
+        let editorTitle = isNew ? "添加车库车辆" : "编辑车库与 Wi-Fi"
+        return page(editorTitle) { [unowned self] in
+            var mainRows: [SettingsRow] = []
+            if let existingSlot, self.activeGarageSlotID != existingSlot.id {
+                mainRows.append(.action("设为首页当前车辆", icon: ("star.fill", ObsidianTheme.accentBlue)) { [weak self] in
+                    self?.selectGarageSlot(existingSlot.id, slideDirection: 0)
+                    self?.settingsNavigation?.popViewController(animated: true)
+                })
+            }
+
+            var presetRow = SettingsRow.page("车型预设", detail: { draftOutput.shortModelName }) { [unowned self] in
+                self.garageBrandListPage(selected: draftOutput) { picked in
+                    draftOutput = picked
+                    if draftWiFi.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isNew {
+                        draftWiFi = picked.defaultSuggestedWiFi
+                        wifiField.text = draftWiFi
+                    }
+                    self.settingsNavigation?.popToViewController(
+                        self.settingsNavigation?.viewControllers.first(where: { $0.title == editorTitle }) ?? self.settingsNavigation!.topViewController!,
+                        animated: true
+                    )
+                }
+            }
+            presetRow.customImage = GarageThumbnails.listThumbnail(named: draftOutput.bikeAssetName, fallbackSymbol: draftOutput.fallbackSymbolName)
+            presetRow.subtitle = { draftOutput.brandName }
+            mainRows.append(presetRow)
+
+            if wifiField.text != draftWiFi { wifiField.text = draftWiFi }
+            mainRows.append(.field("Wi-Fi 预设", wifiField, placeholder: "输入仪表 Wi-Fi 名称（可留空）"))
+
+            // Quick-fill existing saved Wi-Fi presets + known bike defaults
+            var suggestedSSIDs: [String] = []
+            for s in [draftOutput.defaultSuggestedWiFi, "ZT860188", "DIRECT-go-ZEEHO-4DEE6D"] + WiFiPresetStore.presets().map(\.ssid) {
+                let clean = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty && !suggestedSSIDs.contains(clean) { suggestedSSIDs.append(clean) }
+            }
+            let quickRows: [SettingsRow] = suggestedSSIDs.prefix(6).map { ssid in
+                var r = SettingsRow.action(ssid, icon: ("wifi", ObsidianTheme.accentBlue)) {
+                    draftWiFi = ssid
+                    wifiField.text = ssid
+                }
+                r.checked = { draftWiFi == ssid }
+                return r
+            }
+
+            var actionRows: [SettingsRow] = [
+                .action(isNew ? "添加到我的车库" : "保存修改", icon: ("checkmark.circle.fill", ObsidianTheme.runningGreen)) { [weak self] in
+                    guard let self else { return }
+                    let cleanSSID = (wifiField.text ?? draftWiFi).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let existingSlot, let idx = self.garageSlots.firstIndex(where: { $0.id == existingSlot.id }) {
+                        self.garageSlots[idx].outputRawValue = draftOutput.rawValue
+                        self.garageSlots[idx].wifiSSID = cleanSSID
+                        GarageStore.save(self.garageSlots)
+                        if self.activeGarageSlotID == existingSlot.id {
+                            self.selectGarageSlot(existingSlot.id, slideDirection: 0)
+                        }
+                    } else if self.garageSlots.count < GarageStore.maxSlots {
+                        let newSlot = GarageSlot(outputRawValue: draftOutput.rawValue, wifiSSID: cleanSSID)
+                        self.garageSlots.append(newSlot)
+                        GarageStore.save(self.garageSlots)
+                        self.selectGarageSlot(newSlot.id, slideDirection: 1)
+                    }
+                    self.refreshQuickBikeButtons()
+                    self.refreshGarageShowroomUI(slideDirection: 0)
+                    self.settingsNavigation?.popToRootViewController(animated: true)
+                }
+            ]
+            if let existingSlot, self.garageSlots.count > 1 {
+                actionRows.append(.action("从车库移除该车辆", icon: ("trash.fill", ObsidianTheme.stopRed), destructive: true) { [weak self] in
+                    guard let self, self.garageSlots.count > 1 else { return }
+                    self.garageSlots.removeAll { $0.id == existingSlot.id }
+                    GarageStore.save(self.garageSlots)
+                    if self.activeGarageSlotID == existingSlot.id {
+                        self.activeGarageSlotID = self.garageSlots.first?.id
+                        GarageStore.saveActiveSlotID(self.activeGarageSlotID)
+                    }
+                    self.refreshQuickBikeButtons()
+                    self.refreshGarageShowroomUI(slideDirection: 0)
+                    self.settingsNavigation?.popToRootViewController(animated: true)
+                })
+            }
+
+            var sections: [SettingsSection] = [
+                SettingsSection(editorTitle, footer: "点击上方「车型预设」可按品牌选择；通用输出 Wi-Fi 预设可留空。", mainRows)
+            ]
+            if !quickRows.isEmpty {
+                sections.append(SettingsSection("快捷填入 Wi-Fi 预设", quickRows))
+            }
+            sections.append(SettingsSection(actionRows))
+            return sections
+        }
+    }
+
+    private func garageBrandListPage(selected: HeadUnitOutput, onPick: @escaping (HeadUnitOutput) -> Void) -> SettingsPageController {
+        page("选择品牌") { [unowned self] in
+            let rows: [SettingsRow] = HeadUnitOutput.pickerBrandGroups.map { group in
+                let photoCount = group.outputs.filter { $0.bikeAssetName != nil }.count
+                let detail = photoCount > 0 ? "\(group.outputs.count) 款 · \(photoCount) 图" : "\(group.outputs.count) 项"
+                return .page(group.title, detail: { detail }) { [unowned self] in
+                    self.garageBrandModelsPage(brand: group.title, outputs: group.outputs, selected: selected, onPick: onPick)
+                }
+            }
+            return [SettingsSection("车型与输出", footer: "进入品牌次页面后，车型名称已去除重复品牌前缀。", rows)]
+        }
+    }
+
+    private func garageBrandModelsPage(brand: String, outputs: [HeadUnitOutput], selected: HeadUnitOutput, onPick: @escaping (HeadUnitOutput) -> Void) -> SettingsPageController {
+        page(brand) {
+            let rows: [SettingsRow] = outputs.map { output in
+                var row = SettingsRow.action(output.shortModelName) {
+                    onPick(output)
+                }
+                row.customImage = GarageThumbnails.listThumbnail(named: output.bikeAssetName, fallbackSymbol: output.fallbackSymbolName)
+                row.checked = { output == selected }
+                if let profile = output.motorcycleProfile {
+                    row.subtitle = { profile.detail }
+                } else if output == .zxmoto820r {
+                    row.subtitle = { "800×368 · EYLink · 30 FPS" }
+                } else if output.isZXMoto {
+                    row.subtitle = { "800×384 · 30 FPS · 实验" }
+                }
+                return row
+            }
+            return [SettingsSection(brand, rows)]
         }
     }
 

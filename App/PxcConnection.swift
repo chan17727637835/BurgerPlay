@@ -621,7 +621,7 @@ final class PxcConnection: @unchecked Sendable {
              Command.queryStatus where variant.usesWakeProbe || variant == .nwt150Pro2025,
              Command.queryWeather where variant.usesWakeProbe || variant == .nwt150Pro2025:
             try reply(socket, request, payload: Data())
-        case Command.updateNotice where variant.usesWakeProbe || variant == .nwt150Pro2025 || variant == .cfmoto800MTX || variant == .voge250RR:
+        case Command.updateNotice where variant.usesWakeProbe || variant == .nwt150Pro2025 || variant == .cfmoto800MTX || variant == .voge250RR || variant == .zontes150X:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request, payload: Data())
             log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")

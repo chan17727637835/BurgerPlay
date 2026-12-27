@@ -496,8 +496,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         var defaultSuggestedWiFi: String {
             switch self {
-            case .zontes150X: return "ZT860188"
-            case .zeehoAE8: return "DIRECT-go-ZEEHO-4DEE6D"
             case .zxmoto25, .zxmoto26: return "iteAP"
             default: return ""
             }
@@ -634,11 +632,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             return .other
         }
         var preferredWiFiSSID: String? {
-            switch self {
-            case .zontes150X: return "ZT860188"
-            case .zeehoAE8: return "DIRECT-go-ZEEHO-4DEE6D"
-            default: return nil
-            }
+            nil
         }
         var usesInstrumentWiFi: Bool { motorcycleProfile != nil || cfmoto || eylink || isTailing || isZXMoto || zeehoProfile != nil || ninebotMode != nil }
     }
@@ -1029,10 +1023,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                         if self.activeGarageSlotID != matchedSlot.id || self.outputMode.rawValue != matchedSlot.outputRawValue || self.importedVehicle != nil {
                             self.selectGarageSlot(matchedSlot.id, slideDirection: 1)
                         }
-                    } else if ssid == "ZT860188" && (self.outputMode != .zontes150X || self.importedVehicle != nil) {
-                        self.selectQuickBike(.zontes150X, slideDirection: -1)
-                    } else if ssid == "DIRECT-go-ZEEHO-4DEE6D" && (self.outputMode != .zeehoAE8 || self.importedVehicle != nil) {
-                        self.selectQuickBike(.zeehoAE8, slideDirection: 1)
                     }
                 }
                 self.refreshStartButtonAppearance()
@@ -1163,6 +1153,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             let targetIdx = self.garageSlots.firstIndex(where: { $0.id == slotID }) ?? curIdx
             let dir = targetIdx > curIdx ? 1 : (targetIdx < curIdx ? -1 : 0)
             self.selectGarageSlot(slotID, slideDirection: dir)
+        }
+        garageStripView.onAddVehicle = { [weak self] in
+            guard let self else { return }
+            if self.running || self.waitingForNetwork {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                self.showGarageToast("投屏中，请先停止再编辑车库")
+                return
+            }
+            self.revealSettings(addGarage: true)
         }
         heroBodyStack.addArrangedSubview(garageStripView)
         refreshQuickBikeButtons()
@@ -3888,12 +3887,11 @@ extension ReceiverViewController {
             guard let output = HeadUnitOutput(rawValue: slot.outputRawValue) else { return false }
             return HeadUnitOutput.menuOrder.contains(output)
         }
-        if garageSlots.isEmpty { garageSlots = GarageStore.defaultSlots(); GarageStore.save(garageSlots) }
         if activeGarageSlotID == nil || !garageSlots.contains(where: { $0.id == activeGarageSlotID }) {
             activeGarageSlotID = garageSlots.first(where: { $0.outputRawValue == restoredOutput.rawValue })?.id ?? garageSlots.first?.id
             GarageStore.saveActiveSlotID(activeGarageSlotID)
         }
-        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.firstIndex(of: restoredOutput) ?? HeadUnitOutput.zontes150X.menuIndex
+        headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.firstIndex(of: restoredOutput) ?? HeadUnitOutput.browser.menuIndex
         if let id = defaults.string(forKey: "importedVehiclePresetID"),
            let index = vehiclePresets.firstIndex(where: { $0.id == id }) {
             headUnitOutput.selectedSegmentIndex = HeadUnitOutput.menuOrder.count + index
@@ -4315,6 +4313,25 @@ extension ReceiverViewController {
         let isSupersampledBike = (outputMode == .zontes150X || outputMode == .zeehoAE8) && importedVehicle == nil
         let qualityText: String? = isSupersampledBike ? (isLowPower1xEnabled ? "1× 省电" : "2× 超清") : nil
 
+        if garageSlots.isEmpty && importedVehicle == nil && outputMode == .browser {
+            return GarageShowroomModel(
+                tag: "我的车库",
+                name: "暂未添加车辆",
+                imageName: nil,
+                fallbackSymbol: "scooter",
+                stageSpec: "点击下方添加你的爱车",
+                shortWiFi: "0/\(GarageStore.maxSlots) 车位",
+                fullWiFi: "未设置",
+                canvasSpec: "添加车辆后自动同步",
+                protocolSpec: "支持极核 / 升仕 / 张雪 / 通用输出",
+                tip: "点击首页「添加车辆到我的车库」或在右上角设置中选择你的车型预设与仪表 Wi-Fi。",
+                versionText: versionText,
+                qualityBadgeText: nil,
+                dotCount: 0,
+                activeDotIndex: nil
+            )
+        }
+
         let stageSpec: String
         let canvasSpec: String
         let protocolSpec: String
@@ -4324,12 +4341,12 @@ extension ReceiverViewController {
             stageSpec = "800×368 满屏 · 30 FPS"
             canvasSpec = isLowPower1xEnabled ? "800×368 原生低发热（0 黑边）" : "1600×736 → 800×368（0 黑边）"
             protocolSpec = "EasyConn / PXC · 自动校时"
-            tip = "连接升仕 150X 仪表 Wi-Fi（\(configuredSSID.isEmpty ? "ZT860188" : configuredSSID)）并打开投屏页面后，点击上方「启动本机 CarPlay」。"
+            tip = "连接升仕 150X \(configuredSSID.isEmpty ? "仪表 Wi-Fi" : "仪表 Wi-Fi（\(configuredSSID)）")并打开投屏页面后，点击上方「启动本机 CarPlay」。"
         } else if importedVehicle == nil && outputMode == .zeehoAE8 {
             stageSpec = "800×400 满屏 · 30 FPS"
             canvasSpec = isLowPower1xEnabled ? "800×400 原生低发热（0 黑边）" : "1600×800 → 800×400（0 黑边）"
             protocolSpec = "EasyConn / PXC · 自动校时"
-            tip = "连接极核 AE8 S+ MY24 仪表 Wi-Fi（\(configuredSSID.isEmpty ? "DIRECT-go-ZEEHO-4DEE6D" : configuredSSID)），退出极核官方投屏后启动即可。"
+            tip = "连接极核 AE8 S+ MY24 \(configuredSSID.isEmpty ? "仪表 Wi-Fi" : "仪表 Wi-Fi（\(configuredSSID)）")，退出极核官方投屏后启动即可。"
         } else if importedVehicle == nil && outputMode == .zxmoto820r {
             stageSpec = "800×368 · EYLink · 30 FPS"
             canvasSpec = "800×368 · TCP 11111/11113"
@@ -4429,8 +4446,9 @@ extension ReceiverViewController {
             setStatusDotPulse(true)
         } else {
             setStatusDotPulse(false)
-            let targetSSID = outputMode.preferredWiFiSSID
-            let shortName = outputMode == .zeehoAE8 ? "ZEEHO-4DEE6D" : (targetSSID ?? "")
+            let activeSlotSSID = garageSlots.first(where: { $0.id == activeGarageSlotID })?.wifiSSID.trimmingCharacters(in: .whitespacesAndNewlines)
+            let targetSSID: String? = (activeSlotSSID?.isEmpty == false) ? activeSlotSSID : nil
+            let shortName = (targetSSID ?? "").replacingOccurrences(of: "DIRECT-go-", with: "")
             if let targetSSID, let current = detectedWiFiSSID, current != targetSSID {
                 statusDotView.tintColor = ObsidianTheme.warningAmber
                 statusLabel.textColor = ObsidianTheme.warningYellow
@@ -4479,10 +4497,13 @@ extension ReceiverViewController {
     }
 
     /// Shows settings and, when needed, takes the user to the relevant connection settings.
-    func revealSettings(wifi: Bool = false, output: Bool = false, vehicle: Bool = false) {
+    func revealSettings(wifi: Bool = false, output: Bool = false, vehicle: Bool = false, addGarage: Bool = false) {
         view.endEditing(true)
         if let navigation = settingsNavigation {
-            if wifi, activeWiFiForm == nil {
+            if addGarage {
+                navigation.popToRootViewController(animated: false)
+                navigation.pushViewController(garageSlotEditorPage(editing: nil), animated: true)
+            } else if wifi, activeWiFiForm == nil {
                 navigation.popToRootViewController(animated: false)
                 navigation.pushViewController(wifiPage(), animated: true)
             }
@@ -4509,6 +4530,7 @@ extension ReceiverViewController {
         if wifi { navigation.pushViewController(wifiPage(), animated: false) }
         if output { navigation.pushViewController(headUnitPage(), animated: false) }
         if vehicle, supportsNinebotVehicle { navigation.pushViewController(ninebotVehiclePage(), animated: false) }
+        if addGarage { navigation.pushViewController(garageSlotEditorPage(editing: nil), animated: false) }
         settingsNavigation = navigation
         present(navigation, animated: true)
     }
@@ -4903,18 +4925,16 @@ extension ReceiverViewController {
                 }
                 row.customImage = GarageThumbnails.listThumbnail(named: output.bikeAssetName, fallbackSymbol: output.fallbackSymbolName)
                 row.subtitle = { slot.wifiSSID.isEmpty ? "未设 Wi-Fi 预设" : slot.wifiSSID }
-                if self.garageSlots.count > 1 {
-                    row.onDelete = { [weak self] in
-                        guard let self, self.garageSlots.count > 1 else { return }
-                        self.garageSlots.removeAll { $0.id == slot.id }
-                        GarageStore.save(self.garageSlots)
-                        if self.activeGarageSlotID == slot.id {
-                            self.activeGarageSlotID = self.garageSlots.first?.id
-                            GarageStore.saveActiveSlotID(self.activeGarageSlotID)
-                        }
-                        self.refreshQuickBikeButtons()
-                        self.refreshGarageShowroomUI(slideDirection: 0)
+                row.onDelete = { [weak self] in
+                    guard let self else { return }
+                    self.garageSlots.removeAll { $0.id == slot.id }
+                    GarageStore.save(self.garageSlots)
+                    if self.activeGarageSlotID == slot.id {
+                        self.activeGarageSlotID = self.garageSlots.first?.id
+                        GarageStore.saveActiveSlotID(self.activeGarageSlotID)
                     }
+                    self.refreshQuickBikeButtons()
+                    self.refreshGarageShowroomUI(slideDirection: 0)
                 }
                 return row
             }
@@ -5021,9 +5041,9 @@ extension ReceiverViewController {
             if wifiField.text != draftWiFi { wifiField.text = draftWiFi }
             mainRows.append(.field("Wi-Fi 预设", wifiField, placeholder: "输入仪表 Wi-Fi 名称（可留空）"))
 
-            // Quick-fill existing saved Wi-Fi presets + known bike defaults
+            // Quick-fill existing saved Wi-Fi presets + selected model's generic default
             var suggestedSSIDs: [String] = []
-            for s in [draftOutput.defaultSuggestedWiFi, "ZT860188", "DIRECT-go-ZEEHO-4DEE6D"] + WiFiPresetStore.presets().map(\.ssid) {
+            for s in [draftOutput.defaultSuggestedWiFi] + WiFiPresetStore.presets().map(\.ssid) {
                 let clean = s.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !clean.isEmpty && !suggestedSSIDs.contains(clean) { suggestedSSIDs.append(clean) }
             }
@@ -5058,9 +5078,9 @@ extension ReceiverViewController {
                     self.settingsNavigation?.popToRootViewController(animated: true)
                 }
             ]
-            if let existingSlot, self.garageSlots.count > 1 {
+            if let existingSlot {
                 actionRows.append(.action("从车库移除该车辆", icon: ("trash.fill", ObsidianTheme.stopRed), destructive: true) { [weak self] in
-                    guard let self, self.garageSlots.count > 1 else { return }
+                    guard let self else { return }
                     self.garageSlots.removeAll { $0.id == existingSlot.id }
                     GarageStore.save(self.garageSlots)
                     if self.activeGarageSlotID == existingSlot.id {

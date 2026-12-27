@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文** · [来源官网](https://www.carwithin.top/) · [下载与安装](#下载与安装)
 
-[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.1.1](https://img.shields.io/badge/BurgerPlay-v1.1.1-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.3.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.1.2](https://img.shields.io/badge/BurgerPlay-v1.1.2-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.3.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 ## 🍔 简介
 

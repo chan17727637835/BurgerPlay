@@ -32,20 +32,16 @@ struct GarageSlot: Codable, Equatable {
 
 enum GarageStore {
     static let maxSlots = 5
-    private static let slotsKey = "burgerPlayGarageSlotsV1"
+    private static let slotsKey = "burgerPlayGarageSlotsV2"
     private static let activeIDKey = "burgerPlayActiveGarageSlotID"
 
     static func defaultSlots() -> [GarageSlot] {
-        [
-            GarageSlot(outputRawValue: 73, wifiSSID: "ZT860188"),                // 升仕 150X
-            GarageSlot(outputRawValue: 74, wifiSSID: "DIRECT-go-ZEEHO-4DEE6D")   // 极核 AE8 S+ MY24
-        ]
+        []
     }
 
     static func load() -> [GarageSlot] {
         guard let data = UserDefaults.standard.data(forKey: slotsKey),
-              let decoded = try? JSONDecoder().decode([GarageSlot].self, from: data),
-              !decoded.isEmpty else {
+              let decoded = try? JSONDecoder().decode([GarageSlot].self, from: data) else {
             return defaultSlots()
         }
         return Array(decoded.prefix(maxSlots))
@@ -583,11 +579,13 @@ final class GarageSwitcherStripView: UIView {
     }
 
     var onSelectSlot: ((UUID) -> Void)?
+    var onAddVehicle: (() -> Void)?
 
     private let rootStack = UIStackView()
     private let hintRow = UIStackView()
     private let hintLeftLabel = UILabel()
     private let hintRightLabel = UILabel()
+    private let emptyStateButton = UIControl()
     private let gridStack = UIStackView()
     private let scrollView = UIScrollView()
     private let railStack = UIStackView()
@@ -641,10 +639,55 @@ final class GarageSwitcherStripView: UIView {
             railStack.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
 
+        emptyStateButton.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.10)
+        emptyStateButton.layer.cornerRadius = 16
+        emptyStateButton.layer.cornerCurve = .continuous
+        emptyStateButton.layer.borderWidth = 1
+        emptyStateButton.layer.borderColor = ObsidianTheme.accentBlue.withAlphaComponent(0.35).cgColor
+        emptyStateButton.isAccessibilityElement = true
+        emptyStateButton.accessibilityTraits = .button
+        emptyStateButton.accessibilityLabel = "添加车辆到我的车库"
+        emptyStateButton.addAction(UIAction { [weak self] _ in
+            self?.onAddVehicle?()
+        }, for: .touchUpInside)
+
+        let plusView = UIImageView(image: UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)))
+        plusView.tintColor = ObsidianTheme.accentBlue
+        plusView.contentMode = .scaleAspectFit
+        plusView.isUserInteractionEnabled = false
+        let emptyTitle = UILabel()
+        emptyTitle.text = "添加车辆到我的车库"
+        emptyTitle.font = .systemFont(ofSize: 14, weight: .semibold)
+        emptyTitle.textColor = ObsidianTheme.accentBlueSoft
+        emptyTitle.textAlignment = .center
+        emptyTitle.isUserInteractionEnabled = false
+        let emptySubtitle = UILabel()
+        emptySubtitle.text = "自定义常用车型与专属 Wi-Fi（最多 \(GarageStore.maxSlots) 台）"
+        emptySubtitle.font = .systemFont(ofSize: 11.5, weight: .regular)
+        emptySubtitle.textColor = ObsidianTheme.textMuted
+        emptySubtitle.textAlignment = .center
+        emptySubtitle.numberOfLines = 0
+        emptySubtitle.isUserInteractionEnabled = false
+        let emptyStack = UIStackView(arrangedSubviews: [plusView, emptyTitle, emptySubtitle])
+        emptyStack.axis = .vertical
+        emptyStack.alignment = .center
+        emptyStack.spacing = 4
+        emptyStack.isUserInteractionEnabled = false
+        emptyStack.translatesAutoresizingMaskIntoConstraints = false
+        emptyStateButton.addSubview(emptyStack)
+        NSLayoutConstraint.activate([
+            emptyStateButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 78),
+            emptyStack.topAnchor.constraint(equalTo: emptyStateButton.topAnchor, constant: 12),
+            emptyStack.bottomAnchor.constraint(equalTo: emptyStateButton.bottomAnchor, constant: -12),
+            emptyStack.leadingAnchor.constraint(equalTo: emptyStateButton.leadingAnchor, constant: 14),
+            emptyStack.trailingAnchor.constraint(equalTo: emptyStateButton.trailingAnchor, constant: -14)
+        ])
+
         rootStack.axis = .vertical
         rootStack.spacing = 6
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.addArrangedSubview(hintRow)
+        rootStack.addArrangedSubview(emptyStateButton)
         rootStack.addArrangedSubview(gridStack)
         rootStack.addArrangedSubview(scrollView)
         addSubview(rootStack)
@@ -657,14 +700,18 @@ final class GarageSwitcherStripView: UIView {
     }
 
     func configure(items: [Item], enabled: Bool) {
+        let isEmpty = items.isEmpty
         let isRail = items.count >= 3
+        emptyStateButton.isHidden = !isEmpty
+        emptyStateButton.alpha = enabled ? 1.0 : 0.48
         hintRow.isHidden = !isRail
-        gridStack.isHidden = isRail
+        gridStack.isHidden = isEmpty || isRail
         scrollView.isHidden = !isRail
         hintLeftLabel.text = "我的车库（\(items.count)/\(GarageStore.maxSlots)）"
 
         gridStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         railStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        if isEmpty { return }
 
         var selectedButton: GarageBikeTileButton?
         for item in items {

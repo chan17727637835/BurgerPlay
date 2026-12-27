@@ -1,4 +1,4 @@
-![CarWithin · iOS / Android](docs/images/carwithin-banner.webp)
+![BurgerPlay · Only iOS](docs/images/burgerplay-banner.webp)
 
 [English](README.en.md) · **简体中文** · [来源官网](https://www.carwithin.top/) · [来源下载](#下载与安装) 
 

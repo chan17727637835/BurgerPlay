@@ -1,4 +1,4 @@
-![CarWithin · iOS / Android](docs/images/carwithin-banner.webp)
+![BurgerPlay · Only iOS](docs/images/burgerplay-banner.webp)
 
 **English** · [简体中文](README.md) · [Website](https://www.carwithin.top/) · [Download](#download-and-install) · [Check compatibility](#dashboard-compatibility) · [Quick start](#quick-start) · [Report an issue](https://github.com/xmz28/CarWithin/issues)
 

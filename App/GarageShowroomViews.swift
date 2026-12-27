@@ -8,6 +8,8 @@ enum ObsidianTheme {
     static let accentBlue = UIColor(red: 10.0 / 255.0, green: 132.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0)
     static let accentBlueSoft = UIColor(red: 102.0 / 255.0, green: 178.0 / 255.0, blue: 255.0 / 255.0, alpha: 1.0)
     static let runningGreen = UIColor(red: 52.0 / 255.0, green: 199.0 / 255.0, blue: 89.0 / 255.0, alpha: 1.0)
+    static let warningAmber = UIColor(red: 255.0 / 255.0, green: 159.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
+    static let warningYellow = UIColor(red: 255.0 / 255.0, green: 214.0 / 255.0, blue: 10.0 / 255.0, alpha: 1.0)
     static let stopRed = UIColor(red: 255.0 / 255.0, green: 59.0 / 255.0, blue: 48.0 / 255.0, alpha: 1.0)
     static let cardBorder = UIColor.white.withAlphaComponent(0.08)
     static let hairline = UIColor.white.withAlphaComponent(0.06)
@@ -28,18 +30,33 @@ struct GarageShowroomModel {
     let protocolSpec: String
     let tip: String
     let versionText: String
+    let qualityBadgeText: String?
+    let activeDotIndex: Int?
 }
 
 final class GarageShowroomStageView: UIView {
+    /// Called with `-1` when swiping/tapping previous bike, `+1` when next bike.
+    var onSwipeSwitch: ((Int) -> Void)?
+
     private let backgroundGradient = CAGradientLayer()
     private let ambientGlow = CAGradientLayer()
     private let floorGlow = CAGradientLayer()
     private let stageContainer = UIView()
+    private var stageHeightConstraint: NSLayoutConstraint!
+    private var contentTopConstraint: NSLayoutConstraint!
+    private var contentBottomConstraint: NSLayoutConstraint!
     private let tagLabel = UILabel()
     private let nameLabel = UILabel()
+    private let qualityPill = UIView()
+    private let qualityLabel = UILabel()
     private let versionLabel = UILabel()
     private let bikeImageView = UIImageView()
+    private let prevButton = UIButton(type: .system)
+    private let nextButton = UIButton(type: .system)
     private let specLabel = UILabel()
+    private let dotsStack = UIStackView()
+    private let dotViews: [UIView] = [UIView(), UIView()]
+    private var dotWidthConstraints: [NSLayoutConstraint] = []
     private let wifiLabel = UILabel()
     private var currentImageKey: String?
 
@@ -82,7 +99,24 @@ final class GarageShowroomStageView: UIView {
         titleColumn.axis = .vertical
         titleColumn.spacing = 2
 
-        versionLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+        qualityLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
+        qualityLabel.textColor = ObsidianTheme.accentBlueSoft
+        qualityLabel.textAlignment = .center
+        qualityPill.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.16)
+        qualityPill.layer.cornerRadius = 11
+        qualityPill.layer.cornerCurve = .continuous
+        qualityLabel.translatesAutoresizingMaskIntoConstraints = false
+        qualityPill.addSubview(qualityLabel)
+        NSLayoutConstraint.activate([
+            qualityLabel.topAnchor.constraint(equalTo: qualityPill.topAnchor, constant: 4),
+            qualityLabel.bottomAnchor.constraint(equalTo: qualityPill.bottomAnchor, constant: -4),
+            qualityLabel.leadingAnchor.constraint(equalTo: qualityPill.leadingAnchor, constant: 8),
+            qualityLabel.trailingAnchor.constraint(equalTo: qualityPill.trailingAnchor, constant: -8)
+        ])
+        qualityPill.setContentHuggingPriority(.required, for: .horizontal)
+        qualityPill.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        versionLabel.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
         versionLabel.textColor = ObsidianTheme.textSecondary
         versionLabel.textAlignment = .center
         let versionPill = UIView()
@@ -94,17 +128,25 @@ final class GarageShowroomStageView: UIView {
         NSLayoutConstraint.activate([
             versionLabel.topAnchor.constraint(equalTo: versionPill.topAnchor, constant: 4),
             versionLabel.bottomAnchor.constraint(equalTo: versionPill.bottomAnchor, constant: -4),
-            versionLabel.leadingAnchor.constraint(equalTo: versionPill.leadingAnchor, constant: 10),
-            versionLabel.trailingAnchor.constraint(equalTo: versionPill.trailingAnchor, constant: -10)
+            versionLabel.leadingAnchor.constraint(equalTo: versionPill.leadingAnchor, constant: 9),
+            versionLabel.trailingAnchor.constraint(equalTo: versionPill.trailingAnchor, constant: -9)
         ])
         versionPill.setContentHuggingPriority(.required, for: .horizontal)
         versionPill.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let headerRow = UIStackView(arrangedSubviews: [titleColumn, versionPill])
+        let pillsRow = UIStackView(arrangedSubviews: [qualityPill, versionPill])
+        pillsRow.axis = .horizontal
+        pillsRow.alignment = .center
+        pillsRow.spacing = 6
+        pillsRow.setContentHuggingPriority(.required, for: .horizontal)
+        pillsRow.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let headerRow = UIStackView(arrangedSubviews: [titleColumn, pillsRow])
         headerRow.axis = .horizontal
         headerRow.alignment = .top
-        headerRow.spacing = 10
+        headerRow.spacing = 8
 
+        // Preserve v1.0.4 clean floorGlow without horizon line or tire shadow upgrade.
         floorGlow.type = .radial
         floorGlow.colors = [
             ObsidianTheme.accentBlue.withAlphaComponent(0.36).cgColor,
@@ -113,6 +155,7 @@ final class GarageShowroomStageView: UIView {
         floorGlow.startPoint = CGPoint(x: 0.5, y: 0.5)
         floorGlow.endPoint = CGPoint(x: 1.0, y: 1.0)
         stageContainer.layer.addSublayer(floorGlow)
+        stageContainer.isUserInteractionEnabled = true
 
         bikeImageView.contentMode = .scaleAspectFit
         bikeImageView.tintColor = ObsidianTheme.accentBlueSoft
@@ -122,24 +165,60 @@ final class GarageShowroomStageView: UIView {
         bikeImageView.layer.shadowRadius = 14
         bikeImageView.layer.shadowOffset = CGSize(width: 0, height: 10)
         stageContainer.addSubview(bikeImageView)
+
+        configureArrow(prevButton, symbol: "chevron.left", direction: -1)
+        configureArrow(nextButton, symbol: "chevron.right", direction: 1)
+        stageContainer.addSubview(prevButton)
+        stageContainer.addSubview(nextButton)
+
+        stageHeightConstraint = stageContainer.heightAnchor.constraint(equalToConstant: 170)
         NSLayoutConstraint.activate([
-            stageContainer.heightAnchor.constraint(equalToConstant: 170),
+            stageHeightConstraint,
             bikeImageView.topAnchor.constraint(equalTo: stageContainer.topAnchor, constant: 4),
             bikeImageView.bottomAnchor.constraint(equalTo: stageContainer.bottomAnchor, constant: -4),
-            bikeImageView.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor, constant: 6),
-            bikeImageView.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor, constant: -6)
+            bikeImageView.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor, constant: 16),
+            bikeImageView.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor, constant: -16),
+            prevButton.leadingAnchor.constraint(equalTo: stageContainer.leadingAnchor),
+            prevButton.centerYAnchor.constraint(equalTo: stageContainer.centerYAnchor),
+            prevButton.widthAnchor.constraint(equalToConstant: 28),
+            prevButton.heightAnchor.constraint(equalToConstant: 28),
+            nextButton.trailingAnchor.constraint(equalTo: stageContainer.trailingAnchor),
+            nextButton.centerYAnchor.constraint(equalTo: stageContainer.centerYAnchor),
+            nextButton.widthAnchor.constraint(equalToConstant: 28),
+            nextButton.heightAnchor.constraint(equalToConstant: 28)
         ])
+
+        let swipeLeft = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+        swipeLeft.direction = .left
+        let swipeRight = UISwipeGestureRecognizer(target: self, action: #selector(handleSwipe(_:)))
+        swipeRight.direction = .right
+        stageContainer.addGestureRecognizer(swipeLeft)
+        stageContainer.addGestureRecognizer(swipeRight)
 
         specLabel.font = .systemFont(ofSize: 12, weight: .regular)
         specLabel.textColor = ObsidianTheme.textSecondary
         specLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        dotsStack.axis = .horizontal
+        dotsStack.alignment = .center
+        dotsStack.spacing = 6
+        dotsStack.setContentHuggingPriority(.required, for: .horizontal)
+        for dot in dotViews {
+            dot.layer.cornerRadius = 3
+            dot.translatesAutoresizingMaskIntoConstraints = false
+            dot.heightAnchor.constraint(equalToConstant: 6).isActive = true
+            let wc = dot.widthAnchor.constraint(equalToConstant: 6)
+            wc.isActive = true
+            dotWidthConstraints.append(wc)
+            dotsStack.addArrangedSubview(dot)
+        }
 
         wifiLabel.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
         wifiLabel.textColor = ObsidianTheme.textPrimary
         wifiLabel.textAlignment = .right
         wifiLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        let footerRow = UIStackView(arrangedSubviews: [specLabel, wifiLabel])
+        let footerRow = UIStackView(arrangedSubviews: [specLabel, dotsStack, wifiLabel])
         footerRow.axis = .horizontal
         footerRow.alignment = .center
         footerRow.spacing = 8
@@ -149,9 +228,11 @@ final class GarageShowroomStageView: UIView {
         contentStack.spacing = 6
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(contentStack)
+        contentTopConstraint = contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 15)
+        contentBottomConstraint = contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11)
         NSLayoutConstraint.activate([
-            contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
-            contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+            contentTopConstraint,
+            contentBottomConstraint,
             contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
         ])
@@ -168,6 +249,29 @@ final class GarageShowroomStageView: UIView {
         ])
     }
 
+    private func configureArrow(_ button: UIButton, symbol: String, direction: Int) {
+        var config = UIButton.Configuration.plain()
+        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        config.baseForegroundColor = ObsidianTheme.textSecondary
+        config.contentInsets = .zero
+        button.configuration = config
+        button.backgroundColor = UIColor.white.withAlphaComponent(0.06)
+        button.layer.cornerRadius = 14
+        button.layer.cornerCurve = .continuous
+        button.addAction(UIAction { [weak self] _ in
+            self?.onSwipeSwitch?(direction)
+        }, for: .touchUpInside)
+    }
+
+    @objc private func handleSwipe(_ gesture: UISwipeGestureRecognizer) {
+        guard gesture.state == .ended else { return }
+        if gesture.direction == .left {
+            onSwipeSwitch?(1)
+        } else if gesture.direction == .right {
+            onSwipeSwitch?(-1)
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         backgroundGradient.frame = bounds
@@ -182,12 +286,41 @@ final class GarageShowroomStageView: UIView {
         )
     }
 
-    func apply(_ model: GarageShowroomModel, animated: Bool = true) {
+    func setLandscapeCompact(_ compact: Bool) {
+        stageHeightConstraint.constant = compact ? 138 : 170
+        contentTopConstraint.constant = compact ? 12 : 15
+        contentBottomConstraint.constant = compact ? -10 : -11
+    }
+
+    func apply(_ model: GarageShowroomModel, slideDirection: Int = 0) {
         tagLabel.text = model.tag
         nameLabel.text = model.name
         versionLabel.text = model.versionText
         specLabel.text = model.stageSpec
         wifiLabel.text = model.shortWiFi
+
+        if let quality = model.qualityBadgeText {
+            qualityLabel.text = quality
+            qualityPill.isHidden = false
+        } else {
+            qualityPill.isHidden = true
+        }
+
+        if let dotIndex = model.activeDotIndex {
+            dotsStack.isHidden = false
+            prevButton.isHidden = false
+            nextButton.isHidden = false
+            for (i, dot) in dotViews.enumerated() {
+                let selected = i == dotIndex
+                dot.backgroundColor = selected ? ObsidianTheme.accentBlue : UIColor.white.withAlphaComponent(0.28)
+                dotWidthConstraints[i].constant = selected ? 14 : 6
+            }
+            UIView.animate(withDuration: 0.2) { self.dotsStack.layoutIfNeeded() }
+        } else {
+            dotsStack.isHidden = true
+            prevButton.isHidden = true
+            nextButton.isHidden = true
+        }
 
         let nextKey = model.imageName ?? "symbol:\(model.fallbackSymbol)"
         guard nextKey != currentImageKey else { return }
@@ -202,8 +335,21 @@ final class GarageShowroomStageView: UIView {
             bikeImageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 72, weight: .light)
         }
 
-        if animated, window != nil {
-            UIView.transition(with: bikeImageView, duration: 0.22, options: .transitionCrossDissolve) {
+        if slideDirection != 0, window != nil {
+            let offset: CGFloat = slideDirection > 0 ? 34 : -34
+            UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+                self.bikeImageView.alpha = 0
+                self.bikeImageView.transform = CGAffineTransform(translationX: -offset, y: 0)
+            } completion: { _ in
+                self.bikeImageView.image = nextImage
+                self.bikeImageView.transform = CGAffineTransform(translationX: offset, y: 0)
+                UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.2, options: [.beginFromCurrentState]) {
+                    self.bikeImageView.alpha = 1
+                    self.bikeImageView.transform = .identity
+                }
+            }
+        } else if window != nil {
+            UIView.transition(with: bikeImageView, duration: 0.2, options: .transitionCrossDissolve) {
                 self.bikeImageView.image = nextImage
             }
         } else {
@@ -217,11 +363,11 @@ final class GarageBikeTileButton: UIControl {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
 
-    override var isSelected: Bool {
+    var isLocked: Bool = false {
         didSet { updateAppearance() }
     }
 
-    override var isEnabled: Bool {
+    override var isSelected: Bool {
         didSet { updateAppearance() }
     }
 
@@ -256,7 +402,7 @@ final class GarageBikeTileButton: UIControl {
         imageView.layer.shadowOpacity = 0.45
         imageView.layer.shadowRadius = 6
         imageView.layer.shadowOffset = CGSize(width: 0, height: 4)
-        imageView.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        imageView.heightAnchor.constraint(equalToConstant: 42).isActive = true
 
         titleLabel.text = title
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -274,6 +420,7 @@ final class GarageBikeTileButton: UIControl {
         subtitleLabel.minimumScaleFactor = 0.8
         subtitleLabel.isUserInteractionEnabled = false
 
+        // Keep v1.0.4 clean tile without top-right checkmark badge.
         let stack = UIStackView(arrangedSubviews: [imageView, titleLabel, subtitleLabel])
         stack.axis = .vertical
         stack.alignment = .fill
@@ -282,8 +429,8 @@ final class GarageBikeTileButton: UIControl {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 9),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
         ])
@@ -297,7 +444,9 @@ final class GarageBikeTileButton: UIControl {
         subtitleLabel.text = subtitle
         accessibilityLabel = "\(title)，\(subtitle)"
         isSelected = selected
-        isEnabled = enabled
+        isLocked = !enabled
+        // Keep UIControl enabled so tapping while casting can trigger a non-blocking toast.
+        isEnabled = true
     }
 
     private func updateAppearance() {
@@ -306,18 +455,23 @@ final class GarageBikeTileButton: UIControl {
         layer.borderWidth = isSelected ? 1.5 : 1.0
         titleLabel.textColor = isSelected ? ObsidianTheme.accentBlueSoft : ObsidianTheme.textPrimary
         subtitleLabel.textColor = isSelected ? ObsidianTheme.accentBlueSoft.withAlphaComponent(0.85) : ObsidianTheme.textMuted
-        alpha = isEnabled ? 1.0 : 0.45
+        alpha = isLocked ? 0.48 : 1.0
     }
 }
 
 final class GarageConnectionInfoCard: UIView {
+    private let headerControl = UIControl()
     private let badgeLabel = UILabel()
+    private let toggleLabel = UILabel()
+    private let chevronView = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
+    private let detailsStack = UIStackView()
     private let wifiValueLabel = UILabel()
     private let canvasValueLabel = UILabel()
     private let protocolValueLabel = UILabel()
     private let liveStatusLabel = UILabel()
     private let tipLabel = UILabel()
     let settingsButton = UIButton(type: .system)
+    private(set) var isExpanded = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -331,37 +485,76 @@ final class GarageConnectionInfoCard: UIView {
 
     private func setup() {
         backgroundColor = ObsidianTheme.cardBackground
-        layer.cornerRadius = 20
+        layer.cornerRadius = 18
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
         layer.borderColor = ObsidianTheme.cardBorder.cgColor
+        clipsToBounds = true
 
         let titleLabel = UILabel()
         titleLabel.text = "仪表连接信息"
-        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 13.5, weight: .semibold)
         titleLabel.textColor = ObsidianTheme.textPrimary
+        titleLabel.isUserInteractionEnabled = false
 
         badgeLabel.text = "已同步预设"
-        badgeLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        badgeLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
         badgeLabel.textColor = ObsidianTheme.accentBlueSoft
         let badgePill = UIView()
         badgePill.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.16)
-        badgePill.layer.cornerRadius = 10
+        badgePill.layer.cornerRadius = 9
         badgePill.layer.cornerCurve = .continuous
+        badgePill.isUserInteractionEnabled = false
         badgeLabel.translatesAutoresizingMaskIntoConstraints = false
         badgePill.addSubview(badgeLabel)
         NSLayoutConstraint.activate([
-            badgeLabel.topAnchor.constraint(equalTo: badgePill.topAnchor, constant: 3),
-            badgeLabel.bottomAnchor.constraint(equalTo: badgePill.bottomAnchor, constant: -3),
-            badgeLabel.leadingAnchor.constraint(equalTo: badgePill.leadingAnchor, constant: 9),
-            badgeLabel.trailingAnchor.constraint(equalTo: badgePill.trailingAnchor, constant: -9)
+            badgeLabel.topAnchor.constraint(equalTo: badgePill.topAnchor, constant: 2.5),
+            badgeLabel.bottomAnchor.constraint(equalTo: badgePill.bottomAnchor, constant: -2.5),
+            badgeLabel.leadingAnchor.constraint(equalTo: badgePill.leadingAnchor, constant: 8),
+            badgeLabel.trailingAnchor.constraint(equalTo: badgePill.trailingAnchor, constant: -8)
         ])
         badgePill.setContentHuggingPriority(.required, for: .horizontal)
 
-        let headerRow = UIStackView(arrangedSubviews: [titleLabel, badgePill])
+        let leftGroup = UIStackView(arrangedSubviews: [titleLabel, badgePill])
+        leftGroup.axis = .horizontal
+        leftGroup.alignment = .center
+        leftGroup.spacing = 8
+        leftGroup.isUserInteractionEnabled = false
+
+        toggleLabel.text = "展开"
+        toggleLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        toggleLabel.textColor = ObsidianTheme.textSecondary
+        toggleLabel.isUserInteractionEnabled = false
+
+        chevronView.tintColor = ObsidianTheme.textSecondary
+        chevronView.contentMode = .scaleAspectFit
+        chevronView.isUserInteractionEnabled = false
+
+        let rightGroup = UIStackView(arrangedSubviews: [toggleLabel, chevronView])
+        rightGroup.axis = .horizontal
+        rightGroup.alignment = .center
+        rightGroup.spacing = 4
+        rightGroup.isUserInteractionEnabled = false
+        rightGroup.setContentHuggingPriority(.required, for: .horizontal)
+
+        let headerRow = UIStackView(arrangedSubviews: [leftGroup, UIView(), rightGroup])
         headerRow.axis = .horizontal
         headerRow.alignment = .center
         headerRow.spacing = 8
+        headerRow.isUserInteractionEnabled = false
+        headerRow.translatesAutoresizingMaskIntoConstraints = false
+        headerControl.addSubview(headerRow)
+        NSLayoutConstraint.activate([
+            headerRow.topAnchor.constraint(equalTo: headerControl.topAnchor, constant: 12),
+            headerRow.bottomAnchor.constraint(equalTo: headerControl.bottomAnchor, constant: -12),
+            headerRow.leadingAnchor.constraint(equalTo: headerControl.leadingAnchor, constant: 15),
+            headerRow.trailingAnchor.constraint(equalTo: headerControl.trailingAnchor, constant: -15)
+        ])
+        headerControl.addTarget(self, action: #selector(toggleExpanded), for: .touchUpInside)
+
+        let divider = UIView()
+        divider.backgroundColor = ObsidianTheme.hairline
+        divider.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale).isActive = true
 
         let wifiRow = makeInfoRow(title: "Wi-Fi 预设", valueLabel: wifiValueLabel, valueColor: ObsidianTheme.accentBlueSoft, monospaced: true, divider: true)
         let canvasRow = makeInfoRow(title: "画布输出", valueLabel: canvasValueLabel, valueColor: ObsidianTheme.textPrimary, monospaced: true, divider: true)
@@ -388,17 +581,34 @@ final class GarageConnectionInfoCard: UIView {
         btnConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 14)
         settingsButton.configuration = btnConfig
 
-        let stack = UIStackView(arrangedSubviews: [headerRow, rowsStack, liveStatusLabel, tipLabel, settingsButton])
-        stack.axis = .vertical
-        stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        detailsStack.axis = .vertical
+        detailsStack.spacing = 10
+        detailsStack.isLayoutMarginsRelativeArrangement = true
+        detailsStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 15, bottom: 14, trailing: 15)
+        [divider, rowsStack, liveStatusLabel, tipLabel, settingsButton].forEach { detailsStack.addArrangedSubview($0) }
+        detailsStack.isHidden = true
+
+        let rootStack = UIStackView(arrangedSubviews: [headerControl, detailsStack])
+        rootStack.axis = .vertical
+        rootStack.spacing = 0
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rootStack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 15),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -15),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
+            rootStack.topAnchor.constraint(equalTo: topAnchor),
+            rootStack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            rootStack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            rootStack.trailingAnchor.constraint(equalTo: trailingAnchor)
         ])
+    }
+
+    @objc private func toggleExpanded() {
+        isExpanded.toggle()
+        toggleLabel.text = isExpanded ? "收起" : "展开"
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut]) {
+            self.detailsStack.isHidden = !self.isExpanded
+            self.chevronView.transform = self.isExpanded ? CGAffineTransform(rotationAngle: .pi) : .identity
+            self.superview?.layoutIfNeeded()
+        }
     }
 
     private func makeInfoRow(title: String, valueLabel: UILabel, valueColor: UIColor, monospaced: Bool, divider: Bool) -> UIView {

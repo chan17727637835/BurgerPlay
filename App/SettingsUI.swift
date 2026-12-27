@@ -244,6 +244,10 @@ final class SettingsPageController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = ObsidianTheme.pageBackground
+        tableView.backgroundColor = ObsidianTheme.pageBackground
+        tableView.separatorColor = ObsidianTheme.hairline
         tableView.keyboardDismissMode = .interactive
         navigationItem.largeTitleDisplayMode = .never
         NotificationCenter.default.addObserver(self, selector: #selector(statusChanged(_:)), name: StatusLabel.didChange, object: nil)
@@ -313,6 +317,8 @@ final class SettingsPageController: UITableViewController {
         // Controls are shared objects owned by the main screen, so cells are never reused.
         let row = sections[indexPath.section].rows[indexPath.row]
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = ObsidianTheme.cardBackground
+        cell.tintColor = ObsidianTheme.accentBlue
         cell.selectionStyle = .none
         if case .view(let custom) = row.kind {
             custom.removeFromSuperview()

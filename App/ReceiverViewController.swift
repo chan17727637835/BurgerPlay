@@ -375,6 +375,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let startButton = UIButton(type: .system)
     private let garageStageView = GarageShowroomStageView()
     private let garageConnectionCard = GarageConnectionInfoCard()
+    private let heroCard = UIStackView()
+    private let heroBodyStack = UIStackView()
+    private var garageStageLandscapeWidth: NSLayoutConstraint?
+    private let garageToastLabel = UILabel()
+    private let garageToastPill = UIView()
+    private var garageToastWork: DispatchWorkItem?
+    private var detectedWiFiSSID: String?
+    private let autoSwitchWiFiKey = "burgerPlayAutoSwitchByWiFi"
+    private let lowPower1xKey = "burgerPlayLowPower1x"
+    private var isAutoSwitchByWiFiEnabled: Bool {
+        UserDefaults.standard.object(forKey: autoSwitchWiFiKey) as? Bool ?? true
+    }
+    private var isLowPower1xEnabled: Bool {
+        UserDefaults.standard.bool(forKey: lowPower1xKey)
+    }
+    private let lowPowerQualityControl = ChoiceMenu(items: ["2× 超清满屏", "1× 低温省电"])
+    private let autoSwitchWiFiSwitch = UISwitch()
     private let titleStack = UIStackView()
     private let statusRowView = UIStackView()
     private let statusDotView = UIImageView()
@@ -838,6 +855,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if !running { modeChanged() }
+        refreshDetectedWiFiForGarage()
         runPendingProjectionCommand()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             #if DEBUG
@@ -884,6 +902,73 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             }
         }
         #endif
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateHeroCardOrientation(for: view.bounds.size)
+    }
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { _ in
+            self.updateHeroCardOrientation(for: size)
+            self.view.layoutIfNeeded()
+        })
+    }
+    private func updateHeroCardOrientation(for size: CGSize) {
+        let isLandscapeMount = modeControl.selectedSegmentIndex == 1 && size.width > size.height && size.width >= 560
+        let targetAxis: NSLayoutConstraint.Axis = isLandscapeMount ? .horizontal : .vertical
+        if heroCard.axis != targetAxis {
+            heroCard.axis = targetAxis
+            heroCard.alignment = .fill
+        }
+        garageStageLandscapeWidth?.isActive = isLandscapeMount
+        garageStageView.setLandscapeCompact(isLandscapeMount)
+    }
+    private func showGarageToast(_ message: String) {
+        garageToastWork?.cancel()
+        garageToastLabel.text = message
+        garageToastPill.layer.removeAllAnimations()
+        if garageToastPill.isHidden {
+            garageToastPill.alpha = 0
+            garageToastPill.transform = CGAffineTransform(translationX: 0, y: 10)
+            garageToastPill.isHidden = false
+        }
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+            self.garageToastPill.alpha = 1
+            self.garageToastPill.transform = .identity
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseIn]) {
+                self.garageToastPill.alpha = 0
+                self.garageToastPill.transform = CGAffineTransform(translationX: 0, y: 8)
+            } completion: { finished in
+                if finished { self.garageToastPill.isHidden = true }
+            }
+        }
+        garageToastWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.85, execute: work)
+    }
+    private func refreshDetectedWiFiForGarage() {
+        guard canDetectWiFiName, !running, !waitingForNetwork else { return }
+        let auth = locationManager.authorizationStatus
+        guard auth == .authorizedWhenInUse || auth == .authorizedAlways else { return }
+        NEHotspotNetwork.fetchCurrent { [weak self] network in
+            DispatchQueue.main.async {
+                guard let self, !self.running, !self.waitingForNetwork else { return }
+                let ssid = network?.ssid
+                self.detectedWiFiSSID = ssid
+                if self.isAutoSwitchByWiFiEnabled, let ssid {
+                    if ssid == "ZT860188" && (self.outputMode != .zontes150X || self.importedVehicle != nil) {
+                        self.selectQuickBike(.zontes150X, slideDirection: -1)
+                    } else if ssid == "DIRECT-go-ZEEHO-4DEE6D" && (self.outputMode != .zeehoAE8 || self.importedVehicle != nil) {
+                        self.selectQuickBike(.zeehoAE8, slideDirection: 1)
+                    }
+                }
+                self.refreshStartButtonAppearance()
+            }
+        }
     }
 
     override func viewDidLoad() {
@@ -976,16 +1061,23 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         startupHint.numberOfLines = 0
         startupHint.adjustsFontForContentSizeCategory = true
         startupHint.isHidden = true
-        let heroBodyStack = UIStackView(arrangedSubviews: [titleStack, explanation, statusRowView, startupHint, connectionHelp, receiverPicker, networkSummary])
+        [titleStack, explanation, statusRowView, startupHint, connectionHelp, receiverPicker, networkSummary].forEach { heroBodyStack.addArrangedSubview($0) }
         heroBodyStack.axis = .vertical; heroBodyStack.spacing = 12
         heroBodyStack.isLayoutMarginsRelativeArrangement = true
         heroBodyStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16)
-        let heroCard = UIStackView(arrangedSubviews: [garageStageView, heroBodyStack])
+        heroCard.addArrangedSubview(garageStageView)
+        heroCard.addArrangedSubview(heroBodyStack)
         heroCard.axis = .vertical; heroCard.spacing = 0
         heroCard.backgroundColor = ObsidianTheme.cardBackground
         heroCard.layer.cornerRadius = 24; heroCard.layer.cornerCurve = .continuous
         heroCard.layer.borderWidth = 1; heroCard.layer.borderColor = ObsidianTheme.cardBorder.cgColor
         heroCard.clipsToBounds = true
+        garageStageLandscapeWidth = garageStageView.widthAnchor.constraint(equalTo: heroCard.widthAnchor, multiplier: 0.54)
+        garageStageView.onSwipeSwitch = { [weak self] direction in
+            guard let self else { return }
+            let target: HeadUnitOutput = (self.outputMode == .zontes150X) ? .zeehoAE8 : .zontes150X
+            self.selectQuickBike(target, slideDirection: direction)
+        }
         let stack = UIStackView(arrangedSubviews: [heroCard])
         configureSettingsControls()
         if #available(iOS 17.0, *) {
@@ -1263,7 +1355,33 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
             preferredWidth, stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -32),
-            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720)
+        stack.widthAnchor.constraint(lessThanOrEqualToConstant: 720)
+        ])
+        garageToastPill.backgroundColor = UIColor(red: 28.0 / 255.0, green: 32.0 / 255.0, blue: 42.0 / 255.0, alpha: 0.96)
+        garageToastPill.layer.cornerRadius = 18
+        garageToastPill.layer.cornerCurve = .continuous
+        garageToastPill.layer.borderWidth = 1
+        garageToastPill.layer.borderColor = ObsidianTheme.warningYellow.withAlphaComponent(0.32).cgColor
+        garageToastPill.layer.shadowColor = UIColor.black.cgColor
+        garageToastPill.layer.shadowOpacity = 0.38
+        garageToastPill.layer.shadowRadius = 10
+        garageToastPill.layer.shadowOffset = CGSize(width: 0, height: 4)
+        garageToastPill.isHidden = true
+        garageToastPill.translatesAutoresizingMaskIntoConstraints = false
+        garageToastLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        garageToastLabel.textColor = ObsidianTheme.warningYellow
+        garageToastLabel.textAlignment = .center
+        garageToastLabel.translatesAutoresizingMaskIntoConstraints = false
+        garageToastPill.addSubview(garageToastLabel)
+        view.addSubview(garageToastPill)
+        NSLayoutConstraint.activate([
+            garageToastLabel.topAnchor.constraint(equalTo: garageToastPill.topAnchor, constant: 9),
+            garageToastLabel.bottomAnchor.constraint(equalTo: garageToastPill.bottomAnchor, constant: -9),
+            garageToastLabel.leadingAnchor.constraint(equalTo: garageToastPill.leadingAnchor, constant: 16),
+            garageToastLabel.trailingAnchor.constraint(equalTo: garageToastPill.trailingAnchor, constant: -16),
+            garageToastPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            garageToastPill.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+            garageToastPill.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -32)
         ])
         receiver.onLog = { [weak self] in self?.log($0) }; bluetooth.onLog = { [weak self] in self?.log($0) }
         receiver.onStartupMilestone = { [weak self] in self?.sameDevice.noteStartupMilestone($0) }
@@ -1317,6 +1435,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 if !self.displayedVideo {
                     self.inlineVideoContainer.isHidden = false
                     self.displayedVideo = true; self.statusLabel.text = CWL("正在显示 CarPlay")
+                    self.refreshStartButtonAppearance()
                     self.clearStartupHint()
                     self.networkStartupTask?.cancel()
                     self.networkStartupTask = nil
@@ -1676,7 +1795,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if let profile = outputMode.motorcycleProfile {
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
             let learned = profile.motoplaySourceCanvas(ssid: ssidField.text ?? "")
-            return DisplayPlan(width: learned?.width ?? profile.width, height: learned?.height ?? profile.height,
+            let baseW = learned?.width ?? profile.width
+            let baseH = learned?.height ?? profile.height
+            let use1x = isLowPower1xEnabled && (profile == .zontes150X || profile == .zeehoAE8) && learned == nil
+            return DisplayPlan(width: use1x ? baseW / 2 : baseW, height: use1x ? baseH / 2 : baseH,
                                fps: 30, codec: .h264, iconWidthMM: icon)
         }
         if let cfmoto = cfmotoProfile {
@@ -1956,7 +2078,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         let isPrimaryBike = isLocalMode && importedVehicle == nil && (outputMode == .zontes150X || outputMode == .zeehoAE8)
         quickBikeRow.isHidden = !showsLocalOutput
         refreshQuickBikeButtons()
-        refreshGarageShowroomUI(animated: true)
+        refreshGarageShowroomUI(slideDirection: 0)
         refreshStartButtonAppearance()
         zeehoCard.isHidden = !showsLocalOutput || outputMode.zeehoProfile == nil
         if !running {
@@ -3267,6 +3389,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         bluetoothSetupSwitch.isEnabled = value
         transportProbeButton.isEnabled = value
         headUnitOutput.isEnabled = value
+        lowPowerQualityControl.isEnabled = value
+        autoSwitchWiFiSwitch.isEnabled = value
         refreshQuickBikeButtons()
         refreshStartButtonAppearance()
         vogeTestPatternButton.isEnabled = value
@@ -3317,6 +3441,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         _ = stableBrowserAddress(browserAddress)
         scheduleInstrumentSuggestion()
         refreshNetworkAddresses()
+        refreshDetectedWiFiForGarage()
         refreshProjectionActivity()
         runPendingProjectionCommand()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -3498,6 +3623,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         refreshNetworkAddresses()
         guard running else {
             if !waitingForNetwork { modeChanged() }
+            refreshDetectedWiFiForGarage()
             return
         }
         if outputMode == .kove800XTravel24 {
@@ -3625,6 +3751,19 @@ extension ReceiverViewController {
         debugModeSwitch.isOn = LocalDiagnosticLog.isDebugModeEnabled
         debugModeSwitch.addTarget(self, action: #selector(debugModeChanged), for: .valueChanged)
         let defaults = UserDefaults.standard
+        lowPowerQualityControl.selectedSegmentIndex = defaults.bool(forKey: lowPower1xKey) ? 1 : 0
+        lowPowerQualityControl.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            UserDefaults.standard.set(self.lowPowerQualityControl.selectedSegmentIndex == 1, forKey: self.lowPower1xKey)
+            self.refreshGarageShowroomUI(slideDirection: 0)
+            self.refreshStartButtonAppearance()
+        }, for: .valueChanged)
+        autoSwitchWiFiSwitch.isOn = defaults.object(forKey: autoSwitchWiFiKey) as? Bool ?? true
+        autoSwitchWiFiSwitch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            UserDefaults.standard.set(self.autoSwitchWiFiSwitch.isOn, forKey: self.autoSwitchWiFiKey)
+            if self.autoSwitchWiFiSwitch.isOn { self.refreshDetectedWiFiForGarage() }
+        }, for: .valueChanged)
         if !defaults.bool(forKey: "didApplyLeftHandDefaultV2") {
             defaults.set(false, forKey: "rightHandDrive"); defaults.set(true, forKey: "didApplyLeftHandDefaultV2")
         }
@@ -4040,24 +4179,32 @@ extension ReceiverViewController {
         updateVideoAspect()
         reloadVisibleSettings()
     }
-    private func selectQuickBike(_ target: HeadUnitOutput) {
-        guard !running, !waitingForNetwork else { return }
+    private func selectQuickBike(_ target: HeadUnitOutput, slideDirection: Int = 0) {
+        if running || waitingForNetwork {
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            showGarageToast("投屏中，请先停止再切换车型")
+            return
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let dir = slideDirection != 0 ? slideDirection : (target == .zeehoAE8 ? 1 : -1)
         if outputMode != target || importedVehicle != nil {
             headUnitOutput.selectedSegmentIndex = target.menuIndex
             headUnitOutputChanged()
+            refreshGarageShowroomUI(slideDirection: dir)
         } else {
             applyPreferredWiFiPresetForCurrentOutput()
             refreshQuickBikeButtons()
-            refreshGarageShowroomUI(animated: false)
+            refreshGarageShowroomUI(slideDirection: 0)
         }
     }
     private func currentGarageShowroomModel() -> GarageShowroomModel {
-        let shortVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.4"
+        let shortVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.5"
         let versionText = "v\(shortVersion)"
+        let qualityText = isLowPower1xEnabled ? "1× 省电" : "2× 超清"
         let configuredSSID = (ssidField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if importedVehicle == nil && outputMode == .zontes150X {
             let fullWiFi = configuredSSID.isEmpty ? "ZT860188" : configuredSSID
+            let canvasSpec = isLowPower1xEnabled ? "800×368 原生低发热（0 黑边）" : "1600×736 → 800×368（0 黑边）"
             return GarageShowroomModel(
                 tag: "ZONTES 150X",
                 name: "升仕 150X",
@@ -4066,14 +4213,17 @@ extension ReceiverViewController {
                 stageSpec: "800×368 满屏 · 30 FPS",
                 shortWiFi: "ZT860188",
                 fullWiFi: fullWiFi,
-                canvasSpec: "1600×736 → 800×368（0 黑边）",
+                canvasSpec: canvasSpec,
                 protocolSpec: "EasyConn / PXC · 自动校时",
                 tip: "连接升仕 150X 仪表 Wi-Fi（\(fullWiFi)）并打开仪表投屏页面后，点击上方「启动本机 CarPlay」。",
-                versionText: versionText
+                versionText: versionText,
+                qualityBadgeText: qualityText,
+                activeDotIndex: 0
             )
         }
         if importedVehicle == nil && outputMode == .zeehoAE8 {
             let fullWiFi = configuredSSID.isEmpty ? "DIRECT-go-ZEEHO-4DEE6D" : configuredSSID
+            let canvasSpec = isLowPower1xEnabled ? "800×400 原生低发热（0 黑边）" : "1600×800 → 800×400（0 黑边）"
             return GarageShowroomModel(
                 tag: "ZEEHO AE8 S+ MY24",
                 name: "极核 AE8 S+ MY24",
@@ -4082,10 +4232,12 @@ extension ReceiverViewController {
                 stageSpec: "800×400 满屏 · 30 FPS",
                 shortWiFi: "ZEEHO-4DEE6D",
                 fullWiFi: fullWiFi,
-                canvasSpec: "1600×800 → 800×400（0 黑边）",
+                canvasSpec: canvasSpec,
                 protocolSpec: "EasyConn / PXC · 自动校时",
                 tip: "连接极核 AE8 S+ MY24 仪表 Wi-Fi（\(fullWiFi)），退出极核官方投屏后启动即可。",
-                versionText: versionText
+                versionText: versionText,
+                qualityBadgeText: qualityText,
+                activeDotIndex: 1
             )
         }
         let fallbackWiFi = configuredSSID.isEmpty ? "未选 Wi-Fi" : configuredSSID
@@ -4100,41 +4252,87 @@ extension ReceiverViewController {
             canvasSpec: "按当前设置输出",
             protocolSpec: outputMode.title,
             tip: "可在右上角设置调整输出参数，或点击下方一键切回升仕 150X / 极核 AE8 S+ MY24。",
-            versionText: versionText
+            versionText: versionText,
+            qualityBadgeText: nil,
+            activeDotIndex: nil
         )
     }
-    private func refreshGarageShowroomUI(animated: Bool) {
+    private func refreshGarageShowroomUI(animated: Bool = false, slideDirection: Int = 0) {
         let isLocalMode = modeControl.selectedSegmentIndex == 1
         garageStageView.isHidden = !isLocalMode
         [titleStack, explanation, connectionHelp, networkSummary].forEach { $0.isHidden = isLocalMode }
+        updateHeroCardOrientation(for: view.bounds.size)
         let model = currentGarageShowroomModel()
-        garageStageView.apply(model, animated: animated)
+        garageStageView.apply(model, slideDirection: slideDirection)
         garageConnectionCard.apply(model)
     }
+    private func setStatusDotPulse(_ active: Bool) {
+        let key = "burgerPlayDotPulse"
+        if active {
+            if statusDotView.layer.animation(forKey: key) == nil {
+                let anim = CABasicAnimation(keyPath: "opacity")
+                anim.fromValue = 1.0
+                anim.toValue = 0.28
+                anim.duration = 0.72
+                anim.autoreverses = true
+                anim.repeatCount = .infinity
+                statusDotView.layer.add(anim, forKey: key)
+            }
+        } else {
+            statusDotView.layer.removeAnimation(forKey: key)
+            statusDotView.layer.opacity = 1.0
+        }
+    }
     private func refreshStartButtonAppearance() {
+        let isConnecting = waitingForNetwork || (running && !displayedVideo)
+        let isLive = running && displayedVideo
         let activeStop = running || waitingForNetwork
         let primaryColor = activeStop ? ObsidianTheme.stopRed : ObsidianTheme.accentBlue
         if var config = startButton.configuration {
             config.baseBackgroundColor = primaryColor
             config.baseForegroundColor = .white
+            config.showsActivityIndicator = isConnecting
             startButton.configuration = config
         }
         startButton.layer.shadowColor = primaryColor.cgColor
 
-        let statusTint = running ? ObsidianTheme.runningGreen : ObsidianTheme.accentBlue
-        let statusTextTint = running ? ObsidianTheme.runningGreen : ObsidianTheme.accentBlueSoft
-        statusDotView.tintColor = statusTint
-        statusLabel.textColor = statusTextTint
-        statusRowView.backgroundColor = statusTint.withAlphaComponent(0.15)
-        statusBadgeLabel.textColor = statusTextTint
-        if running {
-            statusBadgeLabel.text = "30 FPS"
-        } else if waitingForNetwork {
-            statusBadgeLabel.text = "连接中…"
-        } else if identity == nil {
-            statusBadgeLabel.text = "待导入身份"
+        if isLive {
+            statusDotView.tintColor = ObsidianTheme.runningGreen
+            statusLabel.textColor = ObsidianTheme.runningGreen
+            statusRowView.backgroundColor = ObsidianTheme.runningGreen.withAlphaComponent(0.15)
+            statusBadgeLabel.textColor = ObsidianTheme.runningGreen
+            statusBadgeLabel.text = "投屏中 · 30 FPS"
+            setStatusDotPulse(false)
+        } else if isConnecting {
+            statusDotView.tintColor = ObsidianTheme.accentBlue
+            statusLabel.textColor = ObsidianTheme.accentBlueSoft
+            statusRowView.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.16)
+            statusBadgeLabel.textColor = ObsidianTheme.accentBlueSoft
+            statusBadgeLabel.text = "握手中…"
+            setStatusDotPulse(true)
         } else {
-            statusBadgeLabel.text = "Wi-Fi 就绪"
+            setStatusDotPulse(false)
+            let targetSSID = outputMode.preferredWiFiSSID
+            let shortName = outputMode == .zeehoAE8 ? "ZEEHO-4DEE6D" : (targetSSID ?? "")
+            if let targetSSID, let current = detectedWiFiSSID, current != targetSSID {
+                statusDotView.tintColor = ObsidianTheme.warningAmber
+                statusLabel.textColor = ObsidianTheme.warningYellow
+                statusRowView.backgroundColor = ObsidianTheme.warningAmber.withAlphaComponent(0.14)
+                statusBadgeLabel.textColor = ObsidianTheme.warningYellow
+                statusBadgeLabel.text = "待连 \(shortName)"
+            } else if let targetSSID, detectedWiFiSSID == targetSSID {
+                statusDotView.tintColor = ObsidianTheme.accentBlue
+                statusLabel.textColor = ObsidianTheme.accentBlueSoft
+                statusRowView.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.15)
+                statusBadgeLabel.textColor = ObsidianTheme.accentBlueSoft
+                statusBadgeLabel.text = "已连 \(shortName)"
+            } else {
+                statusDotView.tintColor = ObsidianTheme.accentBlue
+                statusLabel.textColor = ObsidianTheme.accentBlueSoft
+                statusRowView.backgroundColor = ObsidianTheme.accentBlue.withAlphaComponent(0.15)
+                statusBadgeLabel.textColor = ObsidianTheme.accentBlueSoft
+                statusBadgeLabel.text = identity == nil ? "待导入身份" : "Wi-Fi 就绪"
+            }
         }
     }
     private func refreshQuickBikeButtons() {
@@ -4163,6 +4361,16 @@ extension ReceiverViewController {
         }
         let root = rootSettingsPage()
         let navigation = UINavigationController(rootViewController: root)
+        navigation.overrideUserInterfaceStyle = .dark
+        let navAppearance = UINavigationBarAppearance()
+        navAppearance.configureWithOpaqueBackground()
+        navAppearance.backgroundColor = ObsidianTheme.pageBackground
+        navAppearance.shadowColor = ObsidianTheme.cardBorder
+        navAppearance.titleTextAttributes = [.foregroundColor: ObsidianTheme.textPrimary]
+        navigation.navigationBar.standardAppearance = navAppearance
+        navigation.navigationBar.scrollEdgeAppearance = navAppearance
+        navigation.navigationBar.compactAppearance = navAppearance
+        navigation.navigationBar.tintColor = ObsidianTheme.accentBlue
         navigation.navigationBar.prefersLargeTitles = false
         root.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
             self?.settingsNavigation?.view.endEditing(true)
@@ -4556,7 +4764,23 @@ extension ReceiverViewController {
             if outputMode == .browser {
                 connection.append(.page(CWL("HTTPS 设置"), icon: ("lock.shield", .systemBlue)) { [unowned self] in self.httpsSettingsPage() })
             }
+            var zontesRow = SettingsRow.action("升仕 150X", icon: ("scooter", ObsidianTheme.accentBlue), detail: { "ZT860188" }) { [unowned self] in
+                self.selectQuickBike(.zontes150X)
+            }
+            zontesRow.checked = { [unowned self] in self.importedVehicle == nil && self.outputMode == .zontes150X }
+            zontesRow.subtitle = { "ZT860188 · 800×368 满屏" }
+            var ae8Row = SettingsRow.action("极核 AE8 S+ MY24", icon: ("scooter", ObsidianTheme.accentBlue), detail: { "ZEEHO-4DEE6D" }) { [unowned self] in
+                self.selectQuickBike(.zeehoAE8)
+            }
+            ae8Row.checked = { [unowned self] in self.importedVehicle == nil && self.outputMode == .zeehoAE8 }
+            ae8Row.subtitle = { "DIRECT-go-ZEEHO-4DEE6D · 800×400 满屏" }
             return [
+                SettingsSection("我的车库", footer: "切换后自动匹配对应 Wi-Fi 预设；1× 低温省电适合夏天长途骑行降发热。", [
+                    zontesRow,
+                    ae8Row,
+                    .control("渲染画质档位", icon: ("sparkles", ObsidianTheme.accentBlue), lowPowerQualityControl),
+                    .control("按当前 Wi-Fi 自动切车", icon: ("wifi", ObsidianTheme.runningGreen), autoSwitchWiFiSwitch)
+                ]),
                 SettingsSection(CWL("连接与输出"), footer: CWL("打开 App 或切换 Wi-Fi 时自动识别仪表。发现匹配的预设后，确认才会切换。"), connection),
                 SettingsSection("CarPlay", footer: CWL("停止投屏后可切换。纯地图只影响外接画面，请在手机上操作。等待副屏或副屏断开时显示主屏。"), [
                     .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in

@@ -165,8 +165,8 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .shouqu5JPEG { return "JPEG · TCP 10710" }
         if shouquVideoSize != nil { return CWL("H.264 · 跟随仪表尺寸") }
         if self == .kove650 { return "ITY · H.264 · 1280×640 · 25 FPS" }
-        if self == .zontes150X { return CWL("EasyConn / PXC · H.264 · 800×368 满屏 · 支持校时") }
-        if self == .zeehoAE8 { return CWL("EasyConn / PXC · H.264 · 800×400 满屏 · 支持校时") }
+        if self == .zontes150X { return CWL("EasyConn / PXC · H.264 · 800×368 满屏") }
+        if self == .zeehoAE8 { return CWL("EasyConn / PXC · H.264 · 800×400 满屏") }
         switch transport {
         case .kove800XEY: return "592×800 · H.264 · 30 FPS"
         case .kove450RRH264: return CWL("640×352 · H.264 · 目标 30 FPS · 原厂仪表")
@@ -186,8 +186,8 @@ enum MotorcycleProfile: String, CaseIterable {
             return CWL("停车后打开仪表的 MotoPlay 手机互联页面，让 iPhone 加入仪表提供的 Wi-Fi，结束官方 App 的投屏，再启动 CarPlay。使用 iPhone 操作，声音走 iPhone 或蓝牙。仅测试仪表热点版本，仪表触控和车把键仍待验证。")
         }
         if self == .zontes150D { return CWL("加入升仕 150D 仪表 Wi-Fi，结束原厂投屏，打开互联页后启动 CarPlay。此实验档仍待实车确认出画。") }
-        if self == .zontes150X { return CWL("已通过升仕 150X 实车投屏验证。加入升仕 150X 仪表 Wi-Fi，退出原厂互联 App 并打开仪表投屏页面后启动 CarPlay。源画布按 1600×736（2 倍超采）等比输出至 800×368 仪表窗口，四边满屏无黑边并支持仪表校时；如需留边可在「画面 → CarPlay 显示区域」手动调整边距。") }
-        if self == .zeehoAE8 { return CWL("已通过极核 AE8 S+ MY24 实车投屏验证。加入极核 AE8 S+ MY24 仪表 Wi-Fi，退出极核官方投屏后启动 CarPlay。源画布按 1600×800（2 倍超采）等比输出至 800×400 仪表窗口，四边满屏无黑边并支持仪表校时；如需留边可在「画面 → CarPlay 显示区域」手动调整边距。") }
+        if self == .zontes150X { return CWL("已通过升仕 150X 实车投屏验证。加入升仕 150X 仪表 Wi-Fi，退出原厂互联 App 并打开仪表投屏页面后启动 CarPlay。源画布按 1600×736（2 倍超采）等比输出至 800×368 仪表窗口，四边满屏无黑边；如需留边可在「画面 → CarPlay 显示区域」手动调整边距。") }
+        if self == .zeehoAE8 { return CWL("已通过极核 AE8 S+ MY24 实车投屏验证。加入极核 AE8 S+ MY24 仪表 Wi-Fi，退出极核官方投屏后启动 CarPlay。源画布按 1600×800（2 倍超采）等比输出至 800×400 仪表窗口，四边满屏无黑边；如需留边可在「画面 → CarPlay 显示区域」手动调整边距。") }
         if self == .benelli552X2024 {
             return CWL("552X 24 款通用 PXC 配置，初始画布为 800×480，实际输出尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。")
         }

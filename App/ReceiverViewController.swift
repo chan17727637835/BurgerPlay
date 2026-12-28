@@ -374,12 +374,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }
     private let startButton = UIButton(type: .system)
     private let garageStageView = GarageShowroomStageView()
-    private let garageTimeSyncCard = GarageTimeSyncCard()
     private let garageConnectionCard = GarageConnectionInfoCard()
-    private var isManualTimeSyncing = false
-    private var lastZontesTimeSyncAt: Date?
-    private var zontesTimeSyncError: String?
-    private var activeQuickTimeSyncConnection: PxcConnection?
     private let heroCard = UIStackView()
     private let heroBodyStack = UIStackView()
     private var garageStageLandscapeWidth: NSLayoutConstraint?
@@ -640,9 +635,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             nil
         }
         var usesInstrumentWiFi: Bool { motorcycleProfile != nil || cfmoto || eylink || isTailing || isZXMoto || zeehoProfile != nil || ninebotMode != nil }
-        var supportsZontesTimeSync: Bool {
-            self == .zontes150X || self == .zontes368E || self == .zontes368G || self == .zontes703RR
-        }
     }
     private var airPlayStreamID: UUID?
     private var airPlayStreamURL: URL?
@@ -923,7 +915,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         super.viewDidAppear(animated)
         if !running { modeChanged() }
         refreshDetectedWiFiForGarage()
-        refreshZontesTimeSyncCard()
         runPendingProjectionCommand()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             #if DEBUG
@@ -970,11 +961,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             }
         }
         #endif
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        garageTimeSyncCard.setClockActive(false)
-        super.viewWillDisappear(animated)
     }
 
     override func viewDidLayoutSubviews() {
@@ -1305,10 +1291,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         motorcycleCard.addArrangedSubview(vogeTestPatternButton)
         stack.addArrangedSubview(motorcycleCard)
 
-        garageTimeSyncCard.onTapSync = { [weak self] in self?.performManualZontesTimeSync() }
-        garageTimeSyncCard.isHidden = true
-        stack.addArrangedSubview(garageTimeSyncCard)
-
         garageConnectionCard.settingsButton.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         stack.addArrangedSubview(garageConnectionCard)
 
@@ -1579,12 +1561,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         receiver.onMotorcycleState = { [weak self] message in
             guard let self, self.running, self.outputMode.motorcycleProfile != nil else { return }
             self.updateMotorcycleStatus(message)
-        }
-        receiver.onInstrumentTimeSynced = { [weak self] date in
-            guard let self, self.outputMode.supportsZontesTimeSync else { return }
-            self.lastZontesTimeSyncAt = date
-            self.zontesTimeSyncError = nil
-            self.refreshZontesTimeSyncCard()
         }
         receiver.onCfmotoState = { [weak self] message in
             guard let self, self.running, self.outputMode.cfmoto else { return }
@@ -2778,7 +2754,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     @objc private func toggleReceiver() {
         invalidateInstrumentScan()
         if running || waitingForNetwork { stop(); return }
-        cancelQuickTimeSyncIfNeeded()
         pendingWiFiStop.reset()
         stopVogeTestPattern()
         let startupAt = ProcessInfo.processInfo.systemUptime
@@ -3238,7 +3213,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private func stop(keepVehicleNavigation: Bool = false, preservingBackgroundAudio: Bool = false,
                       preservingProjectionActivity: Bool = false, allowInstrumentAutoRestart: Bool = false) {
-        cancelQuickTimeSyncIfNeeded()
         if !preservingProjectionActivity { endProjectionActivity() }
         handlebarBluetooth.stop()
         if !keepVehicleNavigation { stopVehicleProjection() }
@@ -4257,8 +4231,6 @@ extension ReceiverViewController {
     @objc private func headUnitOutputChanged() {
         invalidateInstrumentScan()
         stopVogeTestPattern()
-        cancelQuickTimeSyncIfNeeded()
-        zontesTimeSyncError = nil
         saveMotorcycleAddress()
         motorcycleScanGeneration += 1; motorcycleScanner?.stop(); motorcycleScanner = nil
         loadMotorcycleAddress()
@@ -4368,12 +4340,12 @@ extension ReceiverViewController {
         if importedVehicle == nil && outputMode == .zontes150X {
             stageSpec = "800×368 满屏 · 30 FPS"
             canvasSpec = isLowPower1xEnabled ? "800×368 原生低发热（0 黑边）" : "1600×736 → 800×368（0 黑边）"
-            protocolSpec = "EasyConn / PXC · 自动校时"
+            protocolSpec = "EasyConn / PXC"
             tip = "连接升仕 150X \(configuredSSID.isEmpty ? "仪表 Wi-Fi" : "仪表 Wi-Fi（\(configuredSSID)）")并打开投屏页面后，点击上方「启动本机 CarPlay」。"
         } else if importedVehicle == nil && outputMode == .zeehoAE8 {
             stageSpec = "800×400 满屏 · 30 FPS"
             canvasSpec = isLowPower1xEnabled ? "800×400 原生低发热（0 黑边）" : "1600×800 → 800×400（0 黑边）"
-            protocolSpec = "EasyConn / PXC · 自动校时"
+            protocolSpec = "EasyConn / PXC"
             tip = "连接极核 AE8 S+ MY24 \(configuredSSID.isEmpty ? "仪表 Wi-Fi" : "仪表 Wi-Fi（\(configuredSSID)）")，退出极核官方投屏后启动即可。"
         } else if importedVehicle == nil && outputMode == .zxmoto820r {
             stageSpec = "800×368 · EYLink · 30 FPS"
@@ -4427,134 +4399,6 @@ extension ReceiverViewController {
         let model = currentGarageShowroomModel()
         garageStageView.apply(model, slideDirection: slideDirection)
         garageConnectionCard.apply(model)
-        refreshZontesTimeSyncCard()
-    }
-    private func refreshZontesTimeSyncCard() {
-        let visible = modeControl.selectedSegmentIndex == 1 && importedVehicle == nil && outputMode.supportsZontesTimeSync
-        garageTimeSyncCard.isHidden = !visible
-        garageTimeSyncCard.setClockActive(visible && view.window != nil)
-        guard visible else { return }
-        let modeText = running ? "投屏重校" : "待机快校"
-        let state: GarageTimeSyncCard.SyncState
-        if isManualTimeSyncing {
-            state = .syncing
-        } else if let error = zontesTimeSyncError, !error.isEmpty {
-            state = .failed(error)
-        } else if let synced = lastZontesTimeSyncAt {
-            state = .synced(synced)
-        } else {
-            state = .idle
-        }
-        garageTimeSyncCard.configure(modeText: modeText, state: state, enabled: !isManualTimeSyncing && !waitingForNetwork)
-    }
-    private func cancelQuickTimeSyncIfNeeded() {
-        if let conn = activeQuickTimeSyncConnection {
-            activeQuickTimeSyncConnection = nil
-            conn.close()
-        }
-        if isManualTimeSyncing && !running {
-            isManualTimeSyncing = false
-        }
-    }
-    private func performManualZontesTimeSync() {
-        guard outputMode.supportsZontesTimeSync, !isManualTimeSyncing, !waitingForNetwork else { return }
-        zontesTimeSyncError = nil
-        isManualTimeSyncing = true
-        refreshZontesTimeSyncCard()
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-
-        if running {
-            log("\(outputMode.title) · 投屏中主动重校仪表时间")
-            receiver.triggerMotorcycleTimeSync { [weak self] result in
-                guard let self else { return }
-                self.isManualTimeSyncing = false
-                switch result {
-                case .success(let date):
-                    self.lastZontesTimeSyncAt = date
-                    self.zontesTimeSyncError = nil
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.showGarageToast("仪表时间已同步")
-                case .failure(let error):
-                    self.zontesTimeSyncError = error.localizedDescription
-                    UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    self.log("\(self.outputMode.title) · 投屏重校失败：\(error.localizedDescription)")
-                }
-                self.refreshZontesTimeSyncCard()
-            }
-            return
-        }
-
-        guard let localIP = ReceiverConfiguration.wifiIPv4Address() else {
-            isManualTimeSyncing = false
-            zontesTimeSyncError = "未检测到仪表 Wi-Fi，请先连接升仕仪表热点"
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            refreshZontesTimeSyncCard()
-            return
-        }
-        guard let profile = outputMode.motorcycleProfile?.pxcProfile else {
-            isManualTimeSyncing = false
-            refreshZontesTimeSyncCard()
-            return
-        }
-
-        let targetIP = (motorcycleAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let phone = instrumentPhoneInfo()
-        let title = outputMode.title
-        let conn = PxcConnection(
-            localIP: localIP,
-            targetIP: targetIP,
-            phone: phone,
-            dashboard: profile.label,
-            identityProvider: TailingIdentity.load,
-            discoversEasyConn: profile.discoversEasyConn,
-            variant: profile.pxcVariant,
-            acknowledgesChannelAuth: profile.acknowledgesChannelAuth,
-            acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
-            packageOverride: profile.packageOverride,
-            legacyCaptureSize: nil,
-            usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile,
-            instrumentTouchEnabled: false,
-            log: { [weak self] message in
-                DispatchQueue.main.async { self?.log(message) }
-            }
-        )
-        activeQuickTimeSyncConnection = conn
-        log("\(title) · 启动待机快捷校时（Wi-Fi IP \(localIP)）")
-        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak conn] in
-            guard let conn else { return }
-            let result: Result<Date, Error>
-            do {
-                result = .success(try conn.syncTimeOnly(timeout: 12))
-            } catch {
-                result = .failure(error)
-            }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if self.activeQuickTimeSyncConnection === conn {
-                    self.activeQuickTimeSyncConnection = nil
-                }
-                if case .failure(let error) = result,
-                   case TailingError.closed = error,
-                   !self.isManualTimeSyncing {
-                    return
-                }
-                guard self.isManualTimeSyncing else { return }
-                self.isManualTimeSyncing = false
-                switch result {
-                case .success(let date):
-                    self.lastZontesTimeSyncAt = date
-                    self.zontesTimeSyncError = nil
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    self.showGarageToast("仪表时间已同步")
-                    self.log("\(title) · 待机快捷校时完成")
-                case .failure(let error):
-                    self.zontesTimeSyncError = error.localizedDescription
-                    UINotificationFeedbackGenerator().notificationOccurred(.error)
-                    self.log("\(title) · 待机快捷校时失败：\(error.localizedDescription)")
-                }
-                self.refreshZontesTimeSyncCard()
-            }
-        }
     }
     private func setStatusDotPulse(_ active: Bool) {
         let key = "burgerPlayDotPulse"
@@ -4625,7 +4469,6 @@ extension ReceiverViewController {
                 statusBadgeLabel.text = identity == nil ? "待导入身份" : "Wi-Fi 就绪"
             }
         }
-        refreshZontesTimeSyncCard()
     }
     private func refreshQuickBikeButtons() {
         let enabled = !running && !waitingForNetwork

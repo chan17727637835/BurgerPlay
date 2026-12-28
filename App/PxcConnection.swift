@@ -105,20 +105,13 @@ final class PxcConnection: @unchecked Sendable {
     private var failure: Error?
     private var identity: TailingIdentity?
     private var huid: String?
-    private var huidReceivedAt: TimeInterval?
     private var signedMediaIdentity: Data?
     private var video: TailingSocket?
     /// 10922 上收到 0x00020000 的那条连接（P2C 主动推送通道）。
     private var p2cChannel: TailingSocket?
-    private var controlSockets: [TailingSocket] = []
-    private var timeSyncCompleted = false
-    private var lastSyncedAt: Date?
-    private var forcePhoneClockOnce = false
-    var onTimeSynced: ((Date) -> Void)?
     private var pendingSwitchFront = false
     private var configured = false
     private var mediaStarted = false
-    private var mediaStartedAt: TimeInterval?
     private var pendingFrameRequests = 0
     private var mediaGeneration = 0
     // Serialize the 112 acknowledgement with replies on 10920, without holding condition
@@ -542,7 +535,6 @@ final class PxcConnection: @unchecked Sendable {
             }
             condition.lock()
             if p2cChannel === socket { p2cChannel = nil }
-            controlSockets.removeAll { $0 === socket }
             condition.unlock()
             fail(error)
         }
@@ -553,16 +545,10 @@ final class PxcConnection: @unchecked Sendable {
     private func control(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
         switch request.command {
         case Command.channelControl:
-            condition.lock()
-            if !controlSockets.contains(where: { $0 === socket }) { controlSockets.append(socket) }
-            condition.unlock()
             try reply(socket, request, payload: Data())
             if variant.usesWakeProbe { log("\(dashboard) 主控制通道握手 0x00010000 → 0x00010001") }
             if variant.sendsControlHeartbeat { startControlHeartbeat(socket, label: "CAR_CTRL") }
         case Command.channelData:
-            condition.lock()
-            if !controlSockets.contains(where: { $0 === socket }) { controlSockets.append(socket) }
-            condition.unlock()
             try reply(socket, request, payload: Data())
             if variant == .zontes150D {
                 try socket.write(TailingProtocol.control(0x202d0, identifier: 4))
@@ -614,21 +600,12 @@ final class PxcConnection: @unchecked Sendable {
                 "time": utc, "currentTime": utc + Int64(zone.secondsFromGMT()) * 1_000,
                 "currentTimeZone": zone.identifier
             ]))
-        case Command.syncTime where variant == .cfmoto800MTX || variant == .zontes150X || variant == .standard || variant == .standardHeartbeat:
-            let force = condition.withLock { () -> Bool in
-                let flag = forcePhoneClockOnce
-                forcePhoneClockOnce = false
-                return flag
-            }
-            let synced = try travelClockReply(socket, request, forcePhoneTime: force)
-            noteTimeSynced(synced)
+        case Command.syncTime where variant == .cfmoto800MTX:
+            try travelClockReply(socket, request)
         case Command.queryTime where variant == .ns125la || variant == .nwt150Pro2025
-            || variant == .cfmoto800MTX || variant == .voge250RR || variant == .zontes150X
-            || variant == .standard || variant == .standardHeartbeat:
-            let now = Date()
+            || variant == .cfmoto800MTX || variant == .voge250RR || variant == .zontes150X:
             log("\(dashboard) 仪表请求同步时间（0x00010450），已回应本机时间")
-            try reply(socket, request, payload: try Self.queryTimeReply(now: now))
-            noteTimeSynced(now)
+            try reply(socket, request, payload: try Self.queryTimeReply())
         case Command.heartbeat &+ 1 where variant == .voge250RR: break
         case Command.heartbeat:
             try reply(socket, request, payload: Data())
@@ -665,18 +642,7 @@ final class PxcConnection: @unchecked Sendable {
         }
     }
 
-    private func noteTimeSynced(_ date: Date) {
-        condition.lock()
-        timeSyncCompleted = true
-        lastSyncedAt = date
-        let callback = onTimeSynced
-        condition.broadcast()
-        condition.unlock()
-        callback?(date)
-    }
-
-    @discardableResult
-    private func travelClockReply(_ socket: TailingSocket, _ request: TailingProtocol.Control, forcePhoneTime: Bool = false) throws -> Date {
+    private func travelClockReply(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
         let replyCommand = request.command &+ 1
         let payload = request.payload
         let length = max(45, payload.count)
@@ -695,10 +661,10 @@ final class PxcConnection: @unchecked Sendable {
             stamp = String(decoding: payload[16..<end], as: UTF8.self)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\0 "))
         }
-        let now = Date()
         let year = Int(stamp.prefix(4)) ?? 0
-        let echo = !forcePhoneTime && payload.count >= 16 && !stamp.isEmpty && !(1969...1971).contains(year)
+        let echo = payload.count >= 16 && !stamp.isEmpty && !(1969...1971).contains(year)
         if !echo {
+            let now = Date()
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -709,7 +675,6 @@ final class PxcConnection: @unchecked Sendable {
         }
         try socket.write(TailingProtocol.control(replyCommand, payload: out))
         log("\(dashboard) 仪表时间查询（\(payload.count) 字节）→ 回 0x\(String(replyCommand, radix: 16))（\(out.count) 字节，\(echo ? "回显" : "本机时间")）")
-        return now
     }
 
     private func clientInfo(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
@@ -759,7 +724,6 @@ final class PxcConnection: @unchecked Sendable {
         try reply(socket, request, payload: try TailingProtocol.json(replyObject))
         condition.lock()
         self.huid = huid
-        self.huidReceivedAt = ProcessInfo.processInfo.systemUptime
         condition.broadcast()
         condition.unlock()
         let channel = object["channel"].map { "\($0)" } ?? "-"
@@ -796,7 +760,8 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     /// 仪表同步时间请求的回复，字段与官方 Carman SDK 一致。
-    static func queryTimeReply(now: Date = Date()) throws -> Data {
+    static func queryTimeReply() throws -> Data {
+        let now = Date()
         let zone = TimeZone.current
         let utcMilliseconds = Int64((now.timeIntervalSince1970 * 1000).rounded())
         let localMilliseconds = utcMilliseconds + Int64(zone.secondsFromGMT(for: now)) * 1000
@@ -810,97 +775,6 @@ final class PxcConnection: @unchecked Sendable {
             "currentTimeZone": zone.identifier,
             "dateTime": formatter.string(from: now)
         ])
-    }
-
-    /// 投屏进行中主动向已连接的控制通道推送本机时间（0x00010451）。
-    func triggerManualTimeSync() throws -> Date {
-        let target: TailingSocket? = try condition.withLock {
-            try checkLocked()
-            forcePhoneClockOnce = true
-            return controlSockets.first ?? p2cChannel
-        }
-        guard let target else {
-            throw TailingError.protocolFailure("当前仪表控制通道尚未就绪，请等待仪表完成连接后再试")
-        }
-        let now = Date()
-        try target.write(TailingProtocol.control(Command.queryTime &+ 1, payload: try Self.queryTimeReply(now: now)))
-        log("\(dashboard) 主动推送本机时间（0x00010451）")
-        noteTimeSynced(now)
-        return now
-    }
-
-    /// 待机快捷校时：仅完成轻量化 PXC 握手并响应/推送本机时间，随后立即关闭全部监听端口。
-    func syncTimeOnly(timeout: TimeInterval = 12) throws -> Date {
-        defer { close() }
-        if discoversEasyConn {
-            if !variant.skipsEasyConnDiscovery, let endpoint = EasyConnDiscovery.find(
-                expected: targetIP.isEmpty ? nil : targetIP, decodesVogeTXT: variant == .voge250RR) {
-                targetIP = endpoint.address; probePort = endpoint.port; discoveryPackage = endpoint.package
-                log("EasyConn mDNS：\(endpoint.address):\(endpoint.port)，\(endpoint.package)")
-            } else {
-                if targetIP.isEmpty { targetIP = Self.gateway(for: localIP) ?? "" }
-                log("EasyConn 未发现 mDNS，尝试用户地址/网关的 10930 快捷校时")
-            }
-            guard !targetIP.isEmpty, targetIP != localIP else {
-                throw TailingError.protocolFailure("未找到仪表地址，请确认已连接升仕仪表 Wi-Fi")
-            }
-        }
-        let loaded = try identityProvider()
-        condition.lock()
-        identity = loaded
-        forcePhoneClockOnce = true
-        timeSyncCompleted = false
-        lastSyncedAt = nil
-        huidReceivedAt = nil
-        mediaStartedAt = nil
-        condition.unlock()
-
-        var listeners: [(UInt16, TailingSocket)] = []
-        for port in [Port.control, variant.reverseMediaPorts.media, variant.reverseMediaPorts.video] {
-            let server = try tracked(TailingSocket.create())
-            try server.listen(localIP: localIP, port: port)
-            listeners.append((port, server))
-        }
-        for (port, server) in listeners {
-            DispatchQueue.global(qos: .userInitiated).async { [self] in accept(server, port: port) }
-        }
-        log("\(dashboard) 启动快捷校时，正在探测仪表 \(targetIP)")
-        try probe()
-
-        let deadline = Date().addingTimeInterval(timeout)
-        while true {
-            condition.lock()
-            do {
-                try checkLocked()
-            } catch {
-                condition.unlock()
-                throw error
-            }
-            if timeSyncCompleted {
-                let synced = lastSyncedAt ?? Date()
-                condition.unlock()
-                Thread.sleep(forTimeInterval: 0.25)
-                return synced
-            }
-            let nowUptime = ProcessInfo.processInfo.systemUptime
-            let mediaReady = mediaStartedAt.map { nowUptime - $0 >= 2.2 } == true
-            let huidReady = huidReceivedAt.map { nowUptime - $0 >= 3.8 } == true
-            if huid != nil, let target = controlSockets.first, mediaReady || huidReady {
-                condition.unlock()
-                let now = Date()
-                try target.write(TailingProtocol.control(Command.queryTime &+ 1, payload: try Self.queryTimeReply(now: now)))
-                log("\(dashboard) 仪表未主动查询时钟，已主动推送本机时间（0x00010451）")
-                noteTimeSynced(now)
-                Thread.sleep(forTimeInterval: 0.35)
-                return now
-            }
-            if Date() >= deadline {
-                condition.unlock()
-                throw TailingError.timeout("校时超时，请确认已连接升仕仪表 Wi-Fi 且仪表停留在「手机互联」页面")
-            }
-            _ = condition.wait(until: min(deadline, Date().addingTimeInterval(0.25)))
-            condition.unlock()
-        }
     }
 
     // Pull requests may continue on the speedometer page. Only a user action
@@ -1027,7 +901,6 @@ final class PxcConnection: @unchecked Sendable {
                     try socket.write(TailingProtocol.auxiliary(Command.dataStart + 1, token: request.token, payload: Data()))
                     condition.withLock {
                         mediaStarted = true
-                        mediaStartedAt = ProcessInfo.processInfo.systemUptime
                         condition.broadcast()
                     }
                 }
@@ -1039,9 +912,7 @@ final class PxcConnection: @unchecked Sendable {
             condition.unlock()
             try socket.write(TailingProtocol.auxiliary(Command.dataStart + 1, token: request.token, payload: Data()))
             condition.lock()
-            mediaStarted = true
-            mediaStartedAt = ProcessInfo.processInfo.systemUptime
-            condition.broadcast(); condition.unlock()
+            mediaStarted = true; condition.broadcast(); condition.unlock()
             log("\(dashboard) 仪表要求开流，已回 113（等待仪表逐帧拉画面）")
         case Command.dataNext:
             condition.lock()
@@ -1262,7 +1133,6 @@ final class PxcConnection: @unchecked Sendable {
         touchDecoder.reset()
         releasingSockets = true
         p2cChannel = nil
-        controlSockets.removeAll()
         vogeControlSocket = nil
         vogeMediaSocket = nil
         vogeHeartbeat?.cancel()

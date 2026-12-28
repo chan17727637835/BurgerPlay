@@ -137,6 +137,7 @@ final class NativeReceiver {
     private var instrumentVideoStale = false
     var onNinebotState: ((String) -> Void)?
     var onMotorcycleState: ((String) -> Void)?
+    var onInstrumentTimeSynced: ((Date) -> Void)?
     private let motorcycle = MotorcycleOutput(name: "motorcycle")
     private let kove24 = KoveOutput()
     private let kove800XEY = Kove800XEYOutput()
@@ -284,6 +285,18 @@ final class NativeReceiver {
         queue.async { [weak self] in
             self?.motorcyclePXC.requestMirrorPage { sent in
                 DispatchQueue.main.async { completion(sent) }
+            }
+        }
+    }
+
+    func triggerMotorcycleTimeSync(completion: @escaping (Result<Date, Error>) -> Void) {
+        queue.async { [weak self] in
+            guard let self else {
+                DispatchQueue.main.async { completion(.failure(TailingError.closed)) }
+                return
+            }
+            self.motorcyclePXC.triggerManualTimeSync { result in
+                DispatchQueue.main.async { completion(result) }
             }
         }
     }
@@ -474,6 +487,12 @@ final class NativeReceiver {
                         profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe,
                         onGiveUp: onGiveUp, onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas,
                         onTouch: { [weak self] in self?.handleInstrumentTouch($0, run: generation) },
+                        onTimeSynced: { [weak self] date in
+                            DispatchQueue.main.async {
+                                guard let self, self.generation == generation else { return }
+                                self.onInstrumentTimeSynced?(date)
+                            }
+                        },
                         instrumentTouchEnabled: configuration.instrumentTouchEnabled)
                 } else if profile.transport == .kove450RRH264 {
                     // Connect this push sender only when an authenticated video source exists.

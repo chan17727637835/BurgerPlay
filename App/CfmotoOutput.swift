@@ -74,13 +74,15 @@ final class CfmotoOutput {
                onReconnected: ((String) -> Void)? = nil, testPattern: Bool = false,
                onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)? = nil,
                onTouch: (([InstrumentTouchPoint]) -> Void)? = nil,
+               onTimeSynced: ((Date) -> Void)? = nil,
                instrumentTouchEnabled: Bool = false) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            phone: phone, profile: profile, testPattern: testPattern,
                            onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp,
                            onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas,
-                           onTouch: onTouch, instrumentTouchEnabled: instrumentTouchEnabled)
+                           onTouch: onTouch, onTimeSynced: onTimeSynced,
+                           instrumentTouchEnabled: instrumentTouchEnabled)
         session = next
         next.start()
     }
@@ -93,6 +95,14 @@ final class CfmotoOutput {
     func requestMirrorPage(completion: @escaping (Bool) -> Void) {
         guard let session else { completion(false); return }
         session.requestMirrorPage(completion: completion)
+    }
+
+    func triggerManualTimeSync(completion: @escaping (Result<Date, Error>) -> Void) {
+        guard let session else {
+            completion(.failure(TailingError.protocolFailure("当前未启动仪表投屏会话")))
+            return
+        }
+        session.triggerManualTimeSync(completion: completion)
     }
 
     func enteringBackground() {
@@ -116,6 +126,7 @@ final class CfmotoOutput {
         let onReconnected: ((String) -> Void)?
         let onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?
         let onTouch: (([InstrumentTouchPoint]) -> Void)?
+        let onTimeSynced: ((Date) -> Void)?
         let instrumentTouchEnabled: Bool
         private let lock = NSLock()
         private var cancelled = false
@@ -163,7 +174,9 @@ final class CfmotoOutput {
              profile: CfmotoProfile, testPattern: Bool, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)?,
              onReconnected: ((String) -> Void)?, onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?,
-             onTouch: (([InstrumentTouchPoint]) -> Void)?, instrumentTouchEnabled: Bool) {
+             onTouch: (([InstrumentTouchPoint]) -> Void)?,
+             onTimeSynced: ((Date) -> Void)?,
+             instrumentTouchEnabled: Bool) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
@@ -181,6 +194,7 @@ final class CfmotoOutput {
             self.onReconnected = onReconnected
             self.onNegotiatedCanvas = onNegotiatedCanvas
             self.onTouch = onTouch
+            self.onTimeSynced = onTimeSynced
             self.instrumentTouchEnabled = instrumentTouchEnabled
         }
 
@@ -258,6 +272,7 @@ final class CfmotoOutput {
                                              usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile,
                                              instrumentTouchEnabled: instrumentTouchEnabled, log: onLog)
                     conn.onTouch = { [weak self] points in self?.onTouch?(points) }
+                    conn.onTimeSynced = { [weak self] date in self?.onTimeSynced?(date) }
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start(previous: fastRetry ? lastEndpoint : nil)
@@ -607,6 +622,26 @@ final class CfmotoOutput {
                 } catch {
                     self.onLog("本田手动恢复投屏页失败：\(error.localizedDescription)")
                     completion(false)
+                }
+            }
+        }
+
+        func triggerManualTimeSync(completion: @escaping (Result<Date, Error>) -> Void) {
+            guard let conn = lock.withLock({ connection }) else {
+                completion(.failure(TailingError.protocolFailure("仪表尚未完成连接，请稍后再试")))
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [weak self, weak conn] in
+                guard let self, let conn, self.active else {
+                    completion(.failure(TailingError.closed))
+                    return
+                }
+                do {
+                    let synced = try conn.triggerManualTimeSync()
+                    completion(.success(synced))
+                } catch {
+                    self.onLog("主动校时失败：\(error.localizedDescription)")
+                    completion(.failure(error))
                 }
             }
         }

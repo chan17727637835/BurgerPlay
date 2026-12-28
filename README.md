@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文** · [来源官网](https://www.carwithin.top/) · [下载与安装](#下载与安装)
 
-[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.1.2](https://img.shields.io/badge/BurgerPlay-v1.1.2-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.3.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.1.3](https://img.shields.io/badge/BurgerPlay-v1.1.3-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.3.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 ## 🍔 简介
 
@@ -22,6 +22,8 @@
   - **升仕 150X**：专属 `1600×736 → 800×368 @30 FPS` 满屏异形仪表方案。
   - **极核 AE8 S+ MY24**：专属 `1600×800 → 800×400 @30 FPS` 满屏直连方案。
   - 支持 **2× 超清 / 1× 低温省电** 两档画质切换，兼顾清晰度与长途骑行控温。
+- **升仕系专属「仪表校时」**
+  - 专为升仕 150X / 368E / 368G / 703RR 提供首页独立「仪表校时」卡片，支持**待机快校**与**投屏重校**一键同步 iPhone 本机时间，兼容 `0x00010450` / `0x00010600` 协议。
 - **精简 19 项预设 & 11 款实拍车型图**
   - 仅保留高频实用的 **极核、升仕、张雪** 三大摩托车品牌及 **4 种通用输出**，品牌次页面去冗余前缀并配齐透明底实拍缩略图。
 - **骑行体验细节**

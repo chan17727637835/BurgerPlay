@@ -538,7 +538,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .zeehoAE2: return CWL("极核 AE2 Pro 5 寸")
             case .cfmoto5: return CWL("春风 5 寸")
             case .cfmoto62: return CWL("春风 6.2 寸")
-            case .zxmoto820r: return CWL("张雪 820R")
+            case .zxmoto820r: return CWL("张雪 820RR")
             case .nwt150Compatible: return CWL("五羊本田 NWT150 Pro（2025 款·兼容）") + CWL("（实验）")
             default: return motorcycleProfile?.menuTitle ?? ""
             }
@@ -1295,7 +1295,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         stack.addArrangedSubview(garageConnectionCard)
 
         configureConnectionCard(eylinkCard, title: "ZXMOTO 仪表连接", symbol: "scooter", color: .systemBlue,
-            instructions: "让 iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表上打开投屏导航，再启动 CarPlay。820R 走 EYLink：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113。", status: eylinkCardStatus)
+            instructions: "让 iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表上打开投屏导航，再启动 CarPlay。820RR 走 EYLink：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113。", status: eylinkCardStatus)
         let eylinkSettings = UIButton(type: .system)
         eylinkSettings.configuration = .tinted()
         eylinkSettings.configuration?.title = CWL("连接设置")
@@ -4351,7 +4351,7 @@ extension ReceiverViewController {
             stageSpec = "800×368 · EYLink · 30 FPS"
             canvasSpec = "800×368 · TCP 11111/11113"
             protocolSpec = "EYLink · H.264"
-            tip = "加入张雪 820R 仪表 Wi-Fi（iteAP 或 ZXMOTO-…），打开投屏导航后启动 CarPlay。"
+            tip = "加入张雪 820RR 仪表 Wi-Fi（iteAP 或 ZXMOTO-…），打开投屏导航后启动 CarPlay。"
         } else if importedVehicle == nil && outputMode.isZXMoto {
             stageSpec = "800×384 · 30 FPS · 实验"
             canvasSpec = "800×384 · \(outputMode.zxmotoPresetAddress ?? "192.168.13.1")"
@@ -6036,7 +6036,7 @@ extension ReceiverViewController {
                 .note(tailingStatus)
             ])]
         case .zxmoto820r:
-            return [SettingsSection(outputMode.title, footer: "iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表打开投屏导航后启动 CarPlay。820R 走 EYLink 协议：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113；网关默认取手机 IP 网段的 .1（常见 192.168.21.1 或 192.168.43.1）。仪表 OK 实测镜像窗口 800×368 @ 30 FPS；CarPlay 画布按 1600×736 声明后精确缩小 0.5，画面铺满无黑边。500RR 请改用「张雪 500RR（25）/（26）」预设（ZxMoto 实现）。BLE 扫码握手暂未实现，若手动连接无画面请提交日志。锁屏续投需在 iOS 打开「CarPlay 锁定时允许」和「自动开启画中画」，并保持下方后台开关开启。", [
+            return [SettingsSection(outputMode.title, footer: "iPhone 加入 ZXMOTO 仪表 Wi-Fi（热点名一般是 iteAP 或 ZXMOTO-…），在仪表打开投屏导航后启动 CarPlay。820RR 走 EYLink 协议：镜像走 TCP 11111（BSD socket 直连，失败会打印 errno），控制 TCP 11113；网关默认取手机 IP 网段的 .1（常见 192.168.21.1 或 192.168.43.1）。仪表 OK 实测镜像窗口 800×368 @ 30 FPS；CarPlay 画布按 1600×736 声明后精确缩小 0.5，画面铺满无黑边。500RR 请改用「张雪 500RR（25）/（26）」预设（ZxMoto 实现）。BLE 扫码握手暂未实现，若手动连接无画面请提交日志。锁屏续投需在 iOS 打开「CarPlay 锁定时允许」和「自动开启画中画」，并保持下方后台开关开启。", [
                 .field(CWL("仪表 IP 地址"), eylinkAddressField, placeholder: "192.168.43.1"),
                 .action(CWL("重置 EYLink 连接"), icon: ("arrow.clockwise", .systemOrange)) { [unowned self] in
                     self.receiver.reconnectEylinkLink()

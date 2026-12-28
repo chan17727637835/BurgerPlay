@@ -35,7 +35,7 @@
 | :--- | :--- | :--- |
 | **升仕（ZONTES）** | 150X、368E、368G、703RR | 4 款全配实拍图；150X 专属满屏无黑边 |
 | **极核（ZEEHO）** | AE8 S+ MY24、AE4 MAX 二代、AE6 PRO、SE+、AE4 SE、AE5i、EZ4、AE4 一代 | 4 款主力车型配实拍图；AE8 S+ MY24 满屏优化 |
-| **张雪（ZXMOTO）** | 820R、500RR（25）、500RR（26） | 3 款全配实拍图；支持 EYLink / 实验协议 |
+| **张雪（ZXMOTO）** | 820RR、500RR（25）、500RR（26） | 3 款全配实拍图；支持 EYLink / 实验协议 |
 | **通用输出** | 浏览器（HTTP/HTTPS）、CarLife、CarLink（实验）、AirPlay | 适配主流汽车车机、平板与大屏设备 |
 
 ---

@@ -28,7 +28,7 @@ struct EylinkProfile: Equatable {
     ///
     /// 这套 EYLink 输出只服务 820R；500RR 使用 `ZxMotoOutput` 的 25/26 款预设。
     static let zxmoto820r = EylinkProfile(width: 1600, height: 736, fps: 30, bitrate: 4_000_000,
-                                          label: "张雪 820R")
+                                          label: "张雪 820RR")
 
     /// MIRROR_START 携带的是手机屏幕像素尺寸（官方 Android 用 WindowUtil 的值，
     /// 长边压到 2560 以内）；仪表据此选择镜像布局，真正编码尺寸由 `OK` 包决定。

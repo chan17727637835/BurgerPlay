@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文** · [来源官网](https://www.carwithin.top/) · [下载与安装](#下载与安装)
 
-[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.1.4](https://img.shields.io/badge/BurgerPlay-v1.1.4-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.3.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
+[![Platform: Only iOS 16.0+](https://img.shields.io/badge/Only%20iOS-16.0%2B-0A84FF)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Version: v1.2.0](https://img.shields.io/badge/BurgerPlay-v1.2.0-3366cc)](https://github.com/chan17727637835/BurgerPlay) [![Based on CarWithin](https://img.shields.io/badge/based%20on-CarWithin%201.5.0-5856D6)](https://github.com/xmz28/CarWithin) [![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-7357ac)](LICENSE)
 
 ## 🍔 简介
 
@@ -22,9 +22,10 @@
   - **升仕 150X**：专属 `1600×736 → 800×368 @30 FPS` 满屏异形仪表方案。
   - **极核 AE8 S+ MY24**：专属 `1600×800 → 800×400 @30 FPS` 满屏直连方案。
   - 支持 **2× 超清 / 1× 低温省电** 两档画质切换，兼顾清晰度与长途骑行控温。
-- **精简 19 项预设 & 11 款实拍车型图**
+- **精简 20 项预设 & 12 款实拍车型图**
   - 仅保留高频实用的 **极核、升仕、张雪** 三大摩托车品牌及 **4 种通用输出**，品牌次页面去冗余前缀并配齐透明底实拍缩略图。
-- **骑行体验细节**
+- **同步 CarWithin 1.5.0 底层与骑行体验升级**
+  - 支持 **随车自动化**（出画后自动锁屏、断电 5/10/30/60 秒后自动停止投屏）、**启动后自动全屏**、**CarPlay 超大图标（实验）**、**GPS 数字仪表兼容/混合分屏模式**、浏览器 `http://c.local/` 短地址，以及通话与蓝牙音频中断后的后台恢复优化。
   - 支持 **横屏车把支架模式**（横屏自动切换左右分栏布局）、**锁屏与后台保活**、**画中画**、**副屏纯地图**（高德 / 百度 / 苹果地图）、**灵动岛 / 实时活动**及 **BMS 电池卡片**。
 
 ---
@@ -33,7 +34,7 @@
 
 | 分类 | 支持型号 / 模式 | 说明 |
 | :--- | :--- | :--- |
-| **升仕（ZONTES）** | 150X、368E、368G、703RR | 4 款全配实拍图；150X 专属满屏无黑边 |
+| **升仕（ZONTES）** | 150X、175V（26 款）、368E、368G、703RR | 5 款全配实拍图；150X 专属满屏无黑边 |
 | **极核（ZEEHO）** | AE8 S+ MY24、AE4 MAX 二代、AE6 PRO、SE+、AE4 SE、AE5i、EZ4、AE4 一代 | 4 款主力车型配实拍图；AE8 S+ MY24 满屏优化 |
 | **张雪（ZXMOTO）** | 820RR、500RR（25）、500RR（26） | 3 款全配实拍图；支持 EYLink / 实验协议 |
 | **通用输出** | 浏览器（HTTP/HTTPS）、CarLife、CarLink（实验）、AirPlay | 适配主流汽车车机、平板与大屏设备 |

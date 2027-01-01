@@ -29,12 +29,14 @@ enum CarPlayInfo {
     }
 
     static func build(_ config: ReceiverConfiguration) -> [String: Any] {
-        let drawn = config.viewArea.rect(width: config.width, height: config.height)
-        let area: [String: Any] = ["widthPixels": drawn.width, "heightPixels": drawn.height,
-                                   "originXPixels": drawn.x, "originYPixels": drawn.y]
+        let drawn = config.dashboardLayout.carPlay
+        let area: [String: Any] = ["widthPixels": Int(drawn.width), "heightPixels": Int(drawn.height),
+                                   "originXPixels": Int(drawn.minX), "originYPixels": Int(drawn.minY)]
         var view = area; var safe = area; safe["drawUIOutsideSafeArea"] = true; view["safeArea"] = safe
         let widthPhysical = config.widthPhysicalMM
-        let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / Double(config.width)).rounded()))
+        // NWT150 Pro 2025 instrument aspect correction from issue #421.
+        let ratio = config.motorcycleProfile == .nwt150Pro2025 ? 1.08 : 1.0
+        let heightPhysical = max(1, Int((Double(widthPhysical) * Double(config.height) / (Double(config.width) * ratio)).rounded()))
         let display: [String: Any] = ["uuid": displayID, "type": 110, "maxFPS": sanitizedFPS(config.maxFPS),
             "widthPixels": config.width, "heightPixels": config.height,
             "widthPhysical": widthPhysical, "heightPhysical": heightPhysical,
@@ -49,13 +51,13 @@ enum CarPlayInfo {
         let modes: [String: Any] = ["resources": resources, "appStates": [
             ["appStateID": 2, "state": false], ["appStateID": 1, "speechMode": -1], ["appStateID": 3, "state": false]]]
         let hidDevices = [
-            hidDevice(HID.touch, name: CWL("BurgerPlay 触控屏"), descriptor: touchDescriptor(width: config.width, height: config.height)),
-            hidDevice(HID.knob, name: CWL("BurgerPlay 旋钮"), descriptor: knobDescriptor),
-            hidDevice(HID.media, name: CWL("BurgerPlay 多媒体键"), descriptor: mediaDescriptor),
-            hidDevice(HID.telephony, name: CWL("BurgerPlay 电话键"), descriptor: telephonyDescriptor)
+            hidDevice(HID.touch, name: CWL("CarWithin 触控屏"), descriptor: touchDescriptor(width: config.width, height: config.height)),
+            hidDevice(HID.knob, name: CWL("CarWithin 旋钮"), descriptor: knobDescriptor),
+            hidDevice(HID.media, name: CWL("CarWithin 多媒体键"), descriptor: mediaDescriptor),
+            hidDevice(HID.telephony, name: CWL("CarWithin 电话键"), descriptor: telephonyDescriptor)
         ]
         var info: [String: Any] = ["sourceVersion": "509.11", "features": NSNumber(value: features(audio: config.audioEnabled)), "statusFlags": 4,
-            "model": "BurgerPlay1,1", "manufacturer": "BurgerPlay", "deviceID": config.deviceID,
+            "model": "CarWithin1,1", "manufacturer": "CarWithin", "deviceID": config.deviceID,
             "bluetoothIDs": [config.deviceID], "name": config.name, "rightHandDrive": config.rightHandDrive,
             "keepAliveLowPower": false, "keepAliveSendStatsAsBody": false, "modes": modes,
             "extendedFeatures": ["vocoderInfo", "enhancedRequestCarUI"],

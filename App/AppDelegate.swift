@@ -4,7 +4,7 @@ import AppIntents
 
 @available(iOS 16.0, *)
 struct OpenCarWithinIntent: AppIntent {
-    static let title: LocalizedStringResource = "打开 BurgerPlay"
+    static let title: LocalizedStringResource = "打开 CarWithin"
     static let openAppWhenRun = true
 
     func perform() async throws -> some IntentResult {
@@ -28,7 +28,7 @@ struct StartLocalCarPlayIntent: AppIntent {
 @available(iOS 16.0, *)
 struct StopCarPlayIntent: AppIntent {
     static let title: LocalizedStringResource = "停止 CarPlay"
-    static let openAppWhenRun = true
+    static let openAppWhenRun = false
 
     @MainActor
     func perform() async throws -> some IntentResult {
@@ -73,7 +73,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let receiver {
             receiver.handleProjectionCommand(command)
         } else {
-            pendingProjection = command
+            // A background stop with no scene cancels a queued start; never replay it on a later launch.
+            pendingProjection = command == .start ? .start : nil
         }
     }
 

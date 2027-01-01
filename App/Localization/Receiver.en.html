@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>BurgerPlay</title>
+<title>CarWithin</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070b;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
 main{position:relative;width:100%;height:100%}video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
@@ -22,7 +22,7 @@ main{position:relative;width:100%;height:100%}video,canvas{position:absolute;ins
 </style>
 </head>
 <body><main><video id="video" muted autoplay playsinline disablepictureinpicture disableremoteplayback></video><canvas id="view" hidden></canvas><canvas id="hold" hidden></canvas><div id="touch"></div></main>
-<div id="top"><div id="status" class="badge"><span class="dot"></span><span>Connecting to BurgerPlay…</span></div><div class="toolbar">
+<div id="top"><div id="status" class="badge"><span class="dot"></span><span>Connecting to CarWithin…</span></div><div class="toolbar">
   <div class="actions"><a id="fast" class="chip" hidden>Set Up HTTPS</a><button id="statsButton">Stats</button><button id="full">Full Screen</button></div>
   <button id="enableAudio" hidden>Enable Audio</button>
 </div></div>
@@ -273,7 +273,7 @@ viewerBytes[6]=(viewerBytes[6]&15)|64;viewerBytes[8]=(viewerBytes[8]&63)|128;
 const viewerHex=Array.from(viewerBytes,b=>b.toString(16).padStart(2,'0')).join('');
 const viewerID=viewerHex.replace(/^(........)(....)(....)(....)(............)$/,'$1-$2-$3-$4-$5');
 function connect(){
- setStatus('Connecting to BurgerPlay…');
+ setStatus('Connecting to CarWithin…');
  socketOpenedAt=lastSocketMessageAt=performance.now();
  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/stream`);ws.binaryType='arraybuffer';
  ws.onopen=()=>{
@@ -361,7 +361,7 @@ function configureWC(m){
   wcConfiguring=false;wcPending=[];
   if(tryMSE(m,'Low-latency decoding unavailable'))return;
   report('error','WebCodecs unavailable: '+e.message);teardown();
-  setStatus(m.name==='H.265'?'This browser cannot play H.265. Switch to H.264 in BurgerPlay and restart CarPlay.':'This browser cannot decode the current H.264 stream. Try 720P at 30 FPS, or update the head unit’s browser.','bad');
+  setStatus(m.name==='H.265'?'This browser cannot play H.265. Switch to H.264 in CarWithin and restart CarPlay.':'This browser cannot decode the current H.264 stream. Try 720P at 30 FPS, or update the head unit’s browser.','bad');
   retryTimer=setTimeout(()=>{retryTimer=0;boot()},15000);
  });
 }
@@ -478,7 +478,7 @@ function formatMSE(m){
  report('info',`${navigator.userAgent.slice(0,140)}；MSE ${m.codec} supported=${ok}`);
  if(!ok){
   report('error',`Unsupported: ${mime}`);holdFrame();teardown();
-  setStatus(m.name==='H.265'?'This browser does not support H.265. Switch to H.264 in BurgerPlay and restart CarPlay.':'This browser does not support the current H.264 stream. Try 720P at 30 FPS, or update the head unit’s browser.','bad');
+  setStatus(m.name==='H.265'?'This browser does not support H.265. Switch to H.264 in CarWithin and restart CarPlay.':'This browser does not support the current H.264 stream. Try 720P at 30 FPS, or update the head unit’s browser.','bad');
   // Retry slowly: once the iPhone switches codec this page recovers by itself.
   if(!retryTimer)retryTimer=setTimeout(()=>{retryTimer=0;boot()},15000);return}
  try{source=media.addSourceBuffer(mime)}catch(e){restart('Cannot create the decoder: '+e.message);return}

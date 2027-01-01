@@ -5,7 +5,7 @@ import CoreImage
 enum DeveloperSupport {
     static let email = "hl8380@qq.com"
 
-    static func decodedAlipayURL() -> URL? {
+    private static let cachedAlipayURL: URL? = {
         guard let image = UIImage(named: "support-alipay.png"),
               let ciImage = CIImage(image: image) ?? image.cgImage.map(CIImage.init(cgImage:)) else { return nil }
         let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
@@ -18,6 +18,10 @@ enum DeveloperSupport {
             return url
         }
         return nil
+    }()
+
+    static func decodedAlipayURL() -> URL? {
+        cachedAlipayURL
     }
 
     static func groups(in directory: SupporterDirectory?) -> [(tier: Int, people: [SupporterDirectory.Supporter])] {
@@ -183,6 +187,10 @@ final class ContributionsViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = ObsidianTheme.pageBackground
+        tableView.backgroundColor = ObsidianTheme.pageBackground
+        tableView.separatorColor = ObsidianTheme.hairline
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "info.circle"), style: .plain,
                                                            target: self, action: #selector(showInformation))
@@ -234,6 +242,7 @@ final class ContributionsViewController: UITableViewController {
 
     private func namesCell() -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = ObsidianTheme.cardBackground
         cell.selectionStyle = .none
         let names = DeveloperSupport.namesView(groups)
         names.translatesAutoresizingMaskIntoConstraints = false
@@ -260,6 +269,7 @@ final class ContributionsViewController: UITableViewController {
         let section = indexPath.section
         if section == 2 { return namesCell() }
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = ObsidianTheme.cardBackground
         cell.selectionStyle = .none
         var content = cell.defaultContentConfiguration()
         content.textProperties.numberOfLines = 0
@@ -326,6 +336,10 @@ final class SupportInformationViewController: UITableViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = ObsidianTheme.pageBackground
+        tableView.backgroundColor = ObsidianTheme.pageBackground
+        tableView.separatorColor = ObsidianTheme.hairline
         navigationItem.largeTitleDisplayMode = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 100
@@ -342,6 +356,7 @@ final class SupportInformationViewController: UITableViewController {
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = ObsidianTheme.cardBackground
         cell.selectionStyle = .none
         if indexPath.section == 2 {
             let note = UILabel()
@@ -418,6 +433,10 @@ final class DeveloperSupportViewController: UITableViewController {
     deinit { refreshTask?.cancel() }
     override func viewDidLoad() {
         super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = ObsidianTheme.pageBackground
+        tableView.backgroundColor = ObsidianTheme.pageBackground
+        tableView.separatorColor = ObsidianTheme.hairline
         navigationItem.largeTitleDisplayMode = .never
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 180
@@ -454,6 +473,7 @@ final class DeveloperSupportViewController: UITableViewController {
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.backgroundColor = ObsidianTheme.cardBackground
         cell.selectionStyle = .none
         if indexPath.section == 0 {
             var content = cell.defaultContentConfiguration()
@@ -486,8 +506,10 @@ final class DeveloperSupportViewController: UITableViewController {
 
     private func paymentCard(wechat: Bool) -> UIView {
         let card = UIView()
-        card.backgroundColor = .secondarySystemGroupedBackground
+        card.backgroundColor = ObsidianTheme.cardBackground
         card.layer.cornerRadius = 20; card.layer.cornerCurve = .continuous
+        card.layer.borderWidth = 1
+        card.layer.borderColor = ObsidianTheme.cardBorder.cgColor
         let color: UIColor = wechat ? .systemGreen : .systemBlue
         let title = UILabel()
         title.text = wechat ? CWL("微信赞赏") : CWL("支付宝")

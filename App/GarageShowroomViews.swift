@@ -68,11 +68,11 @@ enum GarageStore {
 }
 
 enum GarageThumbnails {
-    private static var cache: [String: UIImage] = [:]
+    private static let cache = NSCache<NSString, UIImage>()
 
     static func listThumbnail(named assetName: String?, fallbackSymbol: String) -> UIImage? {
-        let key = assetName ?? "sym:\(fallbackSymbol)"
-        if let cached = cache[key] { return cached }
+        let key = (assetName ?? "sym:\(fallbackSymbol)") as NSString
+        if let cached = cache.object(forKey: key) { return cached }
         let targetSize = CGSize(width: 48, height: 32)
         let renderer = UIGraphicsImageRenderer(size: targetSize)
         let image = renderer.image { _ in
@@ -93,7 +93,7 @@ enum GarageThumbnails {
                 }
             }
         }
-        cache[key] = image
+        cache.setObject(image, forKey: key)
         return image
     }
 }
@@ -140,6 +140,7 @@ final class GarageShowroomStageView: UIView {
     private var dotWidthConstraints: [NSLayoutConstraint] = []
     private let wifiLabel = UILabel()
     private var currentImageKey: String?
+    private var imageTransitionToken = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -327,7 +328,7 @@ final class GarageShowroomStageView: UIView {
             divider.leadingAnchor.constraint(equalTo: leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: trailingAnchor),
             divider.bottomAnchor.constraint(equalTo: bottomAnchor),
-            divider.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale)
+            divider.heightAnchor.constraint(equalToConstant: 1.0 / max(traitCollection.displayScale, 2.0))
         ])
     }
 
@@ -428,6 +429,8 @@ final class GarageShowroomStageView: UIView {
         let nextKey = model.imageName ?? "symbol:\(model.fallbackSymbol)"
         guard nextKey != currentImageKey else { return }
         currentImageKey = nextKey
+        imageTransitionToken &+= 1
+        let token = imageTransitionToken
 
         let nextImage: UIImage?
         if let name = model.imageName, let asset = UIImage(named: name) {
@@ -443,7 +446,8 @@ final class GarageShowroomStageView: UIView {
             UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
                 self.bikeImageView.alpha = 0
                 self.bikeImageView.transform = CGAffineTransform(translationX: -offset, y: 0)
-            } completion: { _ in
+            } completion: { [weak self] _ in
+                guard let self, self.imageTransitionToken == token else { return }
                 self.bikeImageView.image = nextImage
                 self.bikeImageView.transform = CGAffineTransform(translationX: offset, y: 0)
                 UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.2, options: [.beginFromCurrentState]) {
@@ -855,7 +859,7 @@ final class GarageConnectionInfoCard: UIView {
 
         let divider = UIView()
         divider.backgroundColor = ObsidianTheme.hairline
-        divider.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale).isActive = true
+        divider.heightAnchor.constraint(equalToConstant: 1.0 / max(traitCollection.displayScale, 2.0)).isActive = true
 
         let wifiRow = makeInfoRow(title: "Wi-Fi 预设", valueLabel: wifiValueLabel, valueColor: ObsidianTheme.accentBlueSoft, monospaced: true, divider: true)
         let canvasRow = makeInfoRow(title: "画布输出", valueLabel: canvasValueLabel, valueColor: ObsidianTheme.textPrimary, monospaced: true, divider: true)
@@ -949,7 +953,7 @@ final class GarageConnectionInfoCard: UIView {
                 line.leadingAnchor.constraint(equalTo: container.leadingAnchor),
                 line.trailingAnchor.constraint(equalTo: container.trailingAnchor),
                 line.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-                line.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale)
+                line.heightAnchor.constraint(equalToConstant: 1.0 / max(traitCollection.displayScale, 2.0))
             ])
         }
         return container
